@@ -1,0 +1,22 @@
+CAMPSMITH Sheet Metal v0.2.3
+
+This package contains an adapted derivative of FreeCAD SheetMetal
+SheetMetalNewUnfolder.py (SheetMetal v0.8.31),
+original copyright 2025 Alex Neufeld <alex.d.neufeld@gmail.com>.
+Upstream: https://github.com/shaise/FreeCAD_SheetMetal
+
+The original copyright and licensing notice is retained in
+campsmith_sheetmetal/engine.py. Changes include nominal-inside geometric
+development, dependency-free graph traversal, zero inner-radius support,
+direct 2D profile extraction and independent workbench integration.
+
+This package is distributed under the GNU Lesser General Public License
+version 2.1 or later, pursuant to the original LGPL version 2 or later
+grant. Full Python source is included. See LICENSE-LGPL-2.1.txt and
+LICENSE-GPL-2.txt.
+
+Provided as-is, without warranty. The nominal development is a geometric
+model, not a material-calibrated fabrication flat pattern.
+
+The empty DXF R2000 drawing template was generated using ezdxf 1.4.5.
+The workbench does not require ezdxf at runtime.

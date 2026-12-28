@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.FCStd1
+*.FCStd.*
+*.FCBak
+.DS_Store
+Thumbs.db
+desktop.ini

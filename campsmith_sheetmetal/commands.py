@@ -1,0 +1,173 @@
+"""CAMPSMITH Sheet Metal command registration."""
+from pathlib import Path
+import re
+import FreeCAD as App
+import FreeCADGui as Gui
+try:
+    from PySide import QtWidgets
+except ImportError:
+    from PySide import QtGui as QtWidgets
+
+from .projection import export_group
+from .feature import create_feature,follow_body_tip,resolve_reference,validate_options,pattern_children,_face_at
+ICONS=Path(__file__).resolve().parent/'icons'
+
+def _message(title,error):
+    App.Console.PrintError("CAMPSMITH: "+str(error)+"\n")
+    QtWidgets.QMessageBox.warning(Gui.getMainWindow(),title,str(error))
+
+def _selection():
+    selected=Gui.Selection.getSelectionEx()
+    if len(selected)!=1:return None
+    record=selected[0]
+    names=record.SubElementNames
+    if len(names)!=1:return None
+    match=re.fullmatch(r"Face(\d+)",names[0])
+    if not match:return None
+    obj=record.Object
+    if not hasattr(obj,'Shape'):return None
+    i=int(match.group(1))
+    if not 0<i<=len(obj.Shape.Faces):return None
+    if obj.Shape.Faces[i-1].Surface.TypeId!='Part::GeomPlane':return None
+    return obj,names[0],i
+
+class NominalOptions(QtWidgets.QDialog):
+    def __init__(self,parent=None,apply_relief=False,diameter=2.,height=2.):
+        super().__init__(parent)
+        self.setWindowTitle("Nominal Unfold")
+        self.setMinimumWidth(330)
+        layout=QtWidgets.QVBoxLayout(self)
+        form=QtWidgets.QFormLayout()
+        self.relief=QtWidgets.QCheckBox("Apply corner and bend-end relief")
+        form.addRow(self.relief)
+        self.diameter=QtWidgets.QDoubleSpinBox()
+        self.diameter.setRange(.01,1000.)
+        self.diameter.setDecimals(3)
+        self.diameter.setValue(diameter)
+        self.diameter.setSingleStep(.5)
+        self.diameter.setSuffix(" mm")
+        self.diameter.setEnabled(False)
+        self.relief.toggled.connect(self.diameter.setEnabled)
+        self.relief.setChecked(apply_relief)
+        self.diameter.setEnabled(apply_relief)
+        form.addRow("Relief diameter",self.diameter)
+        self.height=QtWidgets.QDoubleSpinBox()
+        self.height.setRange(.1,100.)
+        self.height.setDecimals(2)
+        self.height.setValue(height)
+        self.height.setSuffix(" mm")
+        form.addRow("Bend label height",self.height)
+        layout.addLayout(form)
+        # Explicit description of the geometric, non-calibrated development.
+        note=QtWidgets.QLabel("Nominal inside dimensions. Linked 2D sketches update automatically. Manual sketch edits are replaced on update.")
+        note.setWordWrap(True);layout.addWidget(note)
+        buttons=QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok|QtWidgets.QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+class NominalUnfoldCommand:
+    def GetResources(self):
+        return {"Pixmap":str(ICONS/'nominal-unfold.svg'),"MenuText":"Nominal Unfold",
+                "ToolTip":"Select a planar sheet face. Create linked 2D cut, bend and angle sketches with nominal inside dimensions."}
+    def IsActive(self):
+        try:return App.ActiveDocument is not None and _selection() is not None
+        except Exception:return False
+    def Activated(self):
+        selected=_selection()
+        if selected is None:
+            _message("Nominal Unfold","Select exactly one planar face of a sheet-metal solid.")
+            return
+        source,face_name,index=selected
+        options=NominalOptions(Gui.getMainWindow())
+        result=options.exec() if hasattr(options,'exec') else options.exec_()
+        if result!=QtWidgets.QDialog.Accepted:return
+        diameter=options.diameter.value()
+        apply_relief=options.relief.isChecked()
+        height=options.height.value()
+        doc=source.Document
+        begun=False
+        try:
+            source,face_name=follow_body_tip(source,face_name,index)
+            index=_face_at(source,face_name)
+            validate_options(source,index,apply_relief,diameter,height)
+            doc.openTransaction("CAMPSMITH Nominal Unfold");begun=True
+            group=create_feature(doc,source,face_name,apply_relief,diameter,height)
+            doc.commitTransaction();begun=False
+            # Hide the 3D source for clear drawing view, never delete it.
+            source.ViewObject.Visibility=False
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(group)
+            view=Gui.activeDocument().activeView()
+            view.viewTop();view.fitAll()
+            App.Console.PrintMessage(f"CAMPSMITH: {group.Label}: {len(group.UpAngles)+len(group.DownAngles)} bend segments, {group.ReliefCount} reliefs.\n")
+        except Exception as error:
+            if begun:doc.abortTransaction()
+            _message("Nominal Unfold",error)
+
+def edit_feature(obj):
+    """Used by the view provider on double click, with current option values."""
+    options=NominalOptions(Gui.getMainWindow(),bool(obj.ApplyRelief),
+                           float(obj.ReliefDiameter.Value),float(obj.LabelHeight.Value))
+    result=options.exec() if hasattr(options,'exec') else options.exec_()
+    if result!=QtWidgets.QDialog.Accepted:return
+    diameter=options.diameter.value()
+    apply_relief=options.relief.isChecked()
+    height=options.height.value()
+    doc=obj.Document
+    begun=False
+    try:
+        doc.recompute()
+        source,index=resolve_reference(obj)
+        validate_options(source,index,apply_relief,diameter,height)
+        doc.openTransaction("Edit Nominal Unfold");begun=True
+        obj.ApplyRelief=apply_relief
+        obj.ReliefDiameter=diameter
+        obj.LabelHeight=height
+        obj.touch()
+        doc.recompute()
+        if obj.UpdateStatus!='Up to date':
+            raise ValueError(obj.UpdateStatus)
+        doc.commitTransaction();begun=False
+    except Exception as error:
+        if begun:
+            doc.abortTransaction()
+            doc.recompute()
+        _message("Edit Nominal Unfold",error)
+
+
+def _is_pattern(obj):
+    return 'CSMFlatPattern' in obj.PropertiesList and bool(obj.CSMFlatPattern)
+
+def _find_pattern():
+    doc=App.ActiveDocument
+    if doc is None:return None
+    patterns=[o for o in doc.Objects if _is_pattern(o)]
+    selected=Gui.Selection.getSelection()
+    found=[p for p in patterns if p in selected or any(c in selected for c in pattern_children(p))]
+    if len(found)==1:return found[0]
+    if len(found)>1:return None
+    return patterns[0] if len(patterns)==1 else None
+
+class ExportDXFCommand:
+    def GetResources(self):
+        return {"Pixmap":str(ICONS/'export-dxf.svg'),"MenuText":"Export DXF",
+                "ToolTip":"Export selected CAMPSMITH Nominal Unfold feature. Cut: ACI 7; Bend: ACI 3, signed linetypes and editable angle text."}
+    def IsActive(self):
+        try:return App.ActiveDocument is not None and any(_is_pattern(o) for o in App.ActiveDocument.Objects)
+        except Exception:return False
+    def Activated(self):
+        group=_find_pattern()
+        if group is None:
+            _message("Export DXF","Select one CAMPSMITH Nominal Unfold feature or one of its sketches.")
+            return
+        default=re.sub(r'[\\/:*?"<>|]+','_',group.Label)+'.dxf'
+        path,_=QtWidgets.QFileDialog.getSaveFileName(Gui.getMainWindow(),"Export DXF",default,"DXF (*.dxf)")
+        if not path:return
+        if not path.lower().endswith('.dxf'):path+='.dxf'
+        try:
+            export_group(group,path)
+            App.Console.PrintMessage("CAMPSMITH DXF saved: "+path+"\n")
+        except Exception as error:_message("Export DXF",error)
+
+Gui.addCommand("CSM_NominalUnfold",NominalUnfoldCommand())
+Gui.addCommand("CSM_ExportDXF",ExportDXFCommand())

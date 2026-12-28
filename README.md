@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.5**
+**Version 0.5.6**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -123,6 +123,13 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.6
+
+- Recover hidden R0 flange skins at exact face-to-face contact using the complete cylindrical tangent seam, opposite planar skin and verified sheet material on both sides. This restores all bends and the full nominal outline without changing the model, gaps, or extensions.
+- Support refined Part Design body mirrors of these contacting flanges, including merged continuous bend lines. Incomplete or ambiguous recovered skins still fail rather than export a partial pattern.
+- Join nearby ordinary bend-end reliefs along a continuous straight/concave perimeter chain using tangent arcs of R=D/2 and connecting straight segments. Preserve the selected diameter; unsupported collisions, convex chains and contacts with other cuts still report an error.
+- Test inside/outside reference faces, relief on/off, automatic and manual diameters, native body mirrors, DXF and linked sketches on FreeCAD 1.0 / SheetMetal 0.8.31. The model and native SheetMetal are not modified.
 
 ## Changes in v0.5.5
 

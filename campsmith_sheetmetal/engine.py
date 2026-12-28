@@ -1076,6 +1076,71 @@ def _cut_wall_on_skin(shape, faces, index, cylinder_index, skin, thickness):
                for a in caps for b in caps if a!=b)
 
 
+def _hidden_bend_panels(shape, thickness):
+    """Recover an R0 flange skin hidden by exact face-to-face contact.
+
+    Only a full rectangular exterior cylinder with one real tangent plane
+    is considered. Its missing tangent plane must be independently defined
+    by a visible opposite sheet face, translated by exactly the thickness.
+    Require its complete axial seam and material on BOTH sides of the
+    recovered plane. A profile round, hole, open seam or arbitrary inferred
+    plane cannot satisfy these tests. No solid/model is altered.
+    """
+    graph=_tangent_graph(shape)
+    faces,edges=shape.Faces,shape.Edges
+    by_hash={e.hashCode():i for i,e in enumerate(edges)}
+    recovered={}
+    for i,f in enumerate(faces):
+        if f.Surface.TypeId!="Part::GeomCylinder" or abs(f.Surface.Radius-thickness)>fuzz:
+            continue
+        theta=_bend_theta(f)
+        if not eps_angular<theta<pi-HEM_ANGLE_TOL:
+            continue
+        try:
+            if BendDirection.from_face(f)!=BendDirection.DOWN:continue
+        except RuntimeError:
+            continue
+        planar=[j for j in graph[i] if faces[j].Surface.TypeId=="Part::GeomPlane"]
+        if len(planar)!=1:continue
+        u0,u1,v0,v1=f.ParameterRange
+        width=abs(v1-v0)
+        if width<=tol or abs(f.Area-thickness*theta*width)>fuzz*max(1.,width):
+            continue
+        axis=f.Surface.Axis
+        axial=[e for e in f.Edges if e.Curve.TypeId=="Part::GeomLine"
+               and _parallel(e.Curve.Direction,axis)]
+        if len(axial)!=2 or any(abs(e.Length-width)>fuzz for e in axial):
+            continue
+        seams=set(graph[i].values())
+        missing=[e for e in axial if by_hash[e.hashCode()] not in seams]
+        if len(missing)!=1:continue
+        edge=missing[0]
+        point=edge.CenterOfMass
+        u,v=f.Surface.parameter(point)
+        n=f.normalAt(u,v).normalize()
+        matches=[]
+        for j,inner in enumerate(faces):
+            if inner.Surface.TypeId!="Part::GeomPlane" or inner.normalAt(0,0).dot(n)>-1+1e-7:
+                continue
+            if abs((point-inner.CenterOfMass).dot(n)-thickness)>fuzz:continue
+            patch=inner.translated(n*thickness)
+            patch.reverse()
+            if not any(e.Curve.TypeId=="Part::GeomLine" and abs(e.Length-edge.Length)<fuzz
+                       and e.common(edge).Length>=edge.Length-fuzz for e in patch.Edges):
+                continue
+            # The panel is really present in the solid, and its surface
+            # was eliminated by a touching panel, not by a missing flange.
+            vol=patch.Area*thickness
+            if vol<=tol:continue
+            if any(abs(patch.extrude(n*direction*thickness).common(shape).Volume-vol)>max(fuzz,vol*1e-6)
+                   for direction in (-1,1)):
+                continue
+            matches.append((patch,by_hash[edge.hashCode()]))
+        if len(matches)==1:
+            recovered[i]=matches[0]
+    return recovered
+
+
 class IncompleteDevelopmentError(ValueError):
     def __init__(self, missing):
         self.missing = set(missing)
@@ -1083,7 +1148,7 @@ class IncompleteDevelopmentError(ValueError):
                          "No partial pattern was created." % len(missing))
 
 
-def development_graph(shape, root, thickness):
+def development_graph(shape, root, thickness, recovered=None):
     """Traverse one physical sheet skin, including verified sharp R0 bends.
 
     A concave plane-plane joint is a bend only if the corresponding convex
@@ -1102,6 +1167,14 @@ def development_graph(shape, root, thickness):
     for i,j in coplanar_flange_contacts(shape,thickness,graph).values():
         graph[i].pop(j,None)
         graph[j].pop(i,None)
+    # Add virtual skin faces without changing the source BRep. The seam
+    # uses the physical cylinder edge; its virtual counterpart is matched
+    # geometrically when generating the planar contour.
+    for ci,(patch,seam) in (recovered or {}).items():
+        j=len(faces)
+        faces.append(patch)
+        graph[j]={ci:seam}
+        graph[ci][j]=seam
     outer = _outer_bend_faces(faces, graph)
     initial_skin=_connected_graph(graph,root)
     # Rounded profile corners often have two tangent thickness-side planes.
@@ -1281,13 +1354,15 @@ def _development_thickness(shape, root):
     return thickness
 
 
-def unfold_skin(shape, root, calculator, thickness=None):
+def unfold_skin(shape, root, calculator, thickness=None, recovered=None):
     """Develop the selected skin and collect cut edges and signed bend lines."""
     faces=shape.Faces
     edges=shape.Edges
     if thickness is None:
         thickness = _development_thickness(shape, root)
-    graph,sharp=development_graph(shape,root,thickness)
+    graph,sharp=development_graph(shape,root,thickness,recovered)
+    physical_count=len(faces)
+    faces.extend(patch for patch,_ in (recovered or {}).values())
     if sum(len(x) for x in graph.values())//2 != len(graph)-1:
         raise ValueError("Closed/cyclic sheet skin: create a seam or use a simpler model.")
     seams={edges[j].hashCode() for d in graph.values() for j in d.values()}
@@ -1321,7 +1396,15 @@ def unfold_skin(shape, root, calculator, thickness=None):
                     bend.physical_face=faces[sharp[j]]
                     bendinfos.append(bend)
                     after=before*transform
-            projected.extend(e.transformed(after) for e in face.Edges if e.hashCode() not in seams)
+            if i>=physical_count:
+                joint=edges[graph[i][parent]]
+                boundary=[e for e in face.Edges
+                          if e.Curve.TypeId!="Part::GeomLine" or e.common(joint).Length<joint.Length-fuzz]
+                if len(boundary)!=len(face.Edges)-1:
+                    raise ValueError("Contacting flange: could not identify the recovered sheet seam.")
+                projected.extend(e.transformed(after) for e in boundary)
+            else:
+                projected.extend(e.transformed(after) for e in face.Edges if e.hashCode() not in seams)
         else:
             raise ValueError("Unsupported surface in sheet skin: "+kind)
         for j,n in sorted(graph[i].items(),key=lambda pair:pair[1]):
@@ -1369,8 +1452,12 @@ def flatten(shape, face_number, return_frame=False):
     # sharp inside joints, even with alternating bend directions.
     calculator = NominalInsideBendAllowanceCalculator()
     thickness = _development_thickness(shape, chosen_index)
+    recovered=_hidden_bend_panels(shape,thickness)
+    required=set(range(len(faces),len(faces)+len(recovered)))
     try:
-        lines,bends,thickness,graph = unfold_skin(shape, chosen_index, calculator, thickness)
+        lines,bends,thickness,graph = unfold_skin(shape, chosen_index, calculator, thickness,recovered)
+        if required and not required.issubset(graph):
+            raise IncompleteDevelopmentError(set(recovered))
         contacts=flange_corner_contacts(shape,thickness)
         owners={owner for _,_,owner in contacts.values()}
         if owners and not owners.issubset(graph):
@@ -1385,8 +1472,8 @@ def flatten(shape, face_number, return_frame=False):
                 try:
                     if chosen.common(other.translated(normal*thickness)).Area < .95*min(chosen.Area,other.Area):
                         continue
-                    data=unfold_skin(shape,i,calculator,thickness)
-                    if owners.issubset(data[3]):
+                    data=unfold_skin(shape,i,calculator,thickness,recovered)
+                    if (owners|required).issubset(data[3]):
                         candidates.append((other,data))
                 except (ValueError,RuntimeError):
                     continue
@@ -1399,29 +1486,49 @@ def flatten(shape, face_number, return_frame=False):
         # A visible inner base face need not have the same area as its intact
         # opposite skin. Try only a geometrically matching opposite plane,
         # and accept it only if the *entire* sheet can be developed.
-        if not (error.missing & _flat_hem_faces(shape, thickness, chosen_index)):
+        # A recovered skin patch is on the exterior of the hidden panel.
+        # An inside root may omit it and also have a missing area in the
+        # contacting panel. Switch only to a full, verified opposite skin.
+        if required and error.missing & set(recovered):
+            normal=chosen.normalAt(0,0).normalize()
+            candidates=[]
+            for i,other in enumerate(faces):
+                if i==chosen_index or other.Surface.TypeId!="Part::GeomPlane" or not _opposite_planes(chosen,other,thickness):
+                    continue
+                if chosen.common(other.translated(normal*thickness)).Area<.95*min(chosen.Area,other.Area):
+                    continue
+                try:
+                    data=unfold_skin(shape,i,calculator,thickness,recovered)
+                    if required.issubset(data[3]):candidates.append((other,data))
+                except (ValueError,RuntimeError):continue
+            if len(candidates)!=1:
+                raise ValueError("Contacting flange: no unique complete opposite sheet skin.") from error
+            other,(lines,bends,thickness,graph)=candidates[0]
+            lines,bends=rebase_nominal_inside_outline(lines,bends,chosen,other,thickness)
+        elif not (error.missing & _flat_hem_faces(shape, thickness, chosen_index)):
             raise
-        normal = chosen.normalAt(0,0).normalize()
-        candidates = []
-        for i, other in enumerate(faces):
-            if i == chosen_index or other.Surface.TypeId != "Part::GeomPlane":
-                continue
-            if not _opposite_planes(chosen, other, thickness):
-                continue
-            try:
-                if chosen.common(other.translated(normal * thickness)).Area >= .95 * chosen.Area:
-                    candidates.append((i, other))
-            except Exception:
-                continue
-        if len(candidates) != 1:
-            raise ValueError("Flat Hem: no unique matching continuous outside sheet face. "
-                             "Select an outside face; opposing or overlapping hems may "
-                             "require a different development method.") from error
-        i, other = candidates[0]
-        lines,bends,thickness,graph = unfold_skin(shape, i, calculator, thickness)
-        if not any(abs(b.angle) == 180.0 for b in bends):
-            raise error
-        lines,bends = rebase_nominal_inside_outline(lines,bends,chosen,other,thickness)
+        else:
+            normal = chosen.normalAt(0,0).normalize()
+            candidates = []
+            for i, other in enumerate(faces):
+                if i == chosen_index or other.Surface.TypeId != "Part::GeomPlane":
+                    continue
+                if not _opposite_planes(chosen, other, thickness):
+                    continue
+                try:
+                    if chosen.common(other.translated(normal * thickness)).Area >= .95 * chosen.Area:
+                        candidates.append((i, other))
+                except Exception:
+                    continue
+            if len(candidates) != 1:
+                raise ValueError("Flat Hem: no unique matching continuous outside sheet face. "
+                                 "Select an outside face; opposing or overlapping hems may "
+                                 "require a different development method.") from error
+            i, other = candidates[0]
+            lines,bends,thickness,graph = unfold_skin(shape, i, calculator, thickness)
+            if not any(abs(b.angle) == 180.0 for b in bends):
+                raise error
+            lines,bends = rebase_nominal_inside_outline(lines,bends,chosen,other,thickness)
     normal=chosen.normalAt(0,0).normalize()
     origin=chosen.valueAt(0,0)
     xaxis=chosen.valueAt(1,0)-origin

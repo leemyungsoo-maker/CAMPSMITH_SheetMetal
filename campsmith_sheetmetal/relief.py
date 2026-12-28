@@ -80,6 +80,115 @@ def make_relief_cutter(flat, center, radius):
         raise ValueError("Relief would intersect another cut or leave the plate; reduce diameter.")
     return cutter,arcs
 
+def _material_normal(flat, point, direction, radius):
+    normal=Vector(-direction.y,direction.x,0)
+    probe=min(radius*.05,.01)
+    plus=flat.isInside(point+normal*probe,1e-7,False)
+    minus=flat.isInside(point-normal*probe,1e-7,False)
+    if plus==minus:raise ValueError("Cannot determine material side at connected relief.")
+    return normal if plus else -normal
+
+
+def _connected_relief_groups(flat,centers,radius):
+    """Only combine nearby relief endpoints joined by a real straight
+    perimeter segment. Never join points across a hole or free-space gap.
+    """
+    graph={i:[] for i in range(len(centers))}
+    limit=2*sqrt(3)*radius
+    for i,a in enumerate(centers):
+        for j in range(i+1,len(centers)):
+            b=centers[j];v=b-a;distance=v.Length
+            if distance<=TOL or distance>=limit+TOL:continue
+            direction=v/distance
+            # Do not create a chord over an intervening relief center.
+            if any(k not in (i,j) and TOL<(c-a).dot(direction)<distance-TOL
+                   and (c-a-direction*(c-a).dot(direction)).Length<TOL
+                   for k,c in enumerate(centers)):
+                continue
+            # Both centers must see the complete intervening straight ray.
+            if not any(d.dot(direction)>1-1e-7 and length>=distance-TOL
+                       for d,length in _boundary_lines(flat,a)):continue
+            if not any(d.dot(-direction)>1-1e-7 and length>=distance-TOL
+                       for d,length in _boundary_lines(flat,b)):continue
+            graph[i].append(j);graph[j].append(i)
+    visited=set()
+    groups=[]
+    for i in graph:
+        if i in visited or not graph[i]:continue
+        component=set();stack=[i]
+        while stack:
+            k=stack.pop()
+            if k in component:continue
+            component.add(k);stack.extend(graph[k])
+        ends=[k for k in component if len(graph[k])==1]
+        if len(ends)!=2 or any(len(graph[k])>2 for k in component):
+            raise ValueError("Connected reliefs form an unsupported closed or branching chain.")
+        ordered=[ends[0]]
+        while len(ordered)<len(component):
+            ordered.append(next(k for k in graph[ordered[-1]] if k not in ordered))
+        visited.update(component)
+        groups.append(ordered)
+    return groups
+
+
+def _connected_relief_cutter(flat,centers,radius):
+    """Join overlapping ordinary bend-end reliefs with an exact tangent
+    radius-R slot along their shared boundary. Keep R=D/2 and the bend
+    centers; do not silently reduce the requested diameter or change gaps.
+    """
+    directions=[_unit(b-a) for a,b in zip(centers,centers[1:])]
+    normals=[_material_normal(flat,(a+b)*.5,d,radius)
+             for a,b,d in zip(centers,centers[1:],directions)]
+    sign=1 if _cross(directions[0],normals[0])<0 else -1
+    if any(sign*_cross(d,n)>-1+1e-7 for d,n in zip(directions,normals)):
+        raise ValueError("Connected relief changes material side.")
+    for i in range(1,len(centers)-1):
+        # This radius-preserving join is for straight and concave
+        # perimeter chains. A convex turn requires a different cutter.
+        if sign*_cross(directions[i-1],directions[i])<-TOL:
+            raise ValueError("Connected relief crosses a convex sheet corner.")
+    def blend(center,toward):
+        rays=_boundary_lines(flat,center)
+        other=[(d,l) for d,l in rays if d.dot(toward)<1-1e-7]
+        if len(rays)!=2 or len(other)!=1:
+            raise ValueError("Connected relief has no unique outside boundary ray.")
+        d,l=other[0]
+        setback=sqrt(3)*radius
+        if l<setback+TOL:raise ValueError("Relief diameter too large for adjacent straight segment.")
+        a=center+d*setback
+        n=_material_normal(flat,a,d,radius)
+        f=a+n*radius
+        t=(f+center)*.5
+        return a,f,t
+    a1,f1,t1=blend(centers[0],directions[0])
+    a2,f2,t2=blend(centers[-1],-directions[-1])
+    edges=[]
+    def arc(center,a,b,orientation):
+        if not _near(a,b):
+            edges.append(_arc(center,a,b,orientation))
+    def line(a,b):
+        if not _near(a,b):edges.append(Part.makeLine(a,b))
+    arc(f1,a1,t1,-sign)
+    arc(centers[0],t1,centers[0]+normals[0]*radius,sign)
+    for i,(a,b,n) in enumerate(zip(centers,centers[1:],normals)):
+        end=b+n*radius
+        line(a+n*radius,end)
+        if i+1<len(normals):
+            arc(b,end,b+normals[i+1]*radius,sign)
+    arc(centers[-1],centers[-1]+normals[-1]*radius,t2,sign)
+    arc(f2,t2,a2,-sign)
+    boundary=[a2]+list(reversed(centers))+[a1]
+    for a,b in zip(boundary,boundary[1:]):line(a,b)
+    wire=Part.Wire(edges)
+    if not wire.isClosed():raise ValueError("Connected relief cutter is open.")
+    cutter=Part.Face(wire)
+    if not cutter.isValid() or cutter.Area<=TOL:
+        raise ValueError("Invalid connected relief cutter.")
+    if abs(flat.common(cutter).Area-cutter.Area)>max(.001,cutter.Area*1e-5):
+        raise ValueError("Connected relief leaves the plate or intersects an existing cut.")
+    return cutter
+
+
 def _offset_corner(flat, center, directions, thickness):
     """Find the displaced reentrant perimeter corner at a bend intersection.
 
@@ -204,7 +313,17 @@ def add_reliefs(flat,bends,diameter,thickness=None,apply_relief=True):
             record[2].append(getattr(bend,"native_relief",False))
     cutters=[]
     count=0
-    for center,directions,excluded in endpoints:
+    grouped=set()
+    if apply_relief:
+        eligible=[(i,p) for i,(p,_,excluded) in enumerate(endpoints)
+                  if not any(excluded) and _near_outline(flat,p)]
+        centers=[p for _,p in eligible]
+        for group in _connected_relief_groups(flat,centers,diameter/2):
+            cutters.append(_connected_relief_cutter(flat,[centers[i] for i in group],diameter/2))
+            grouped.update(eligible[i][0] for i in group)
+            count+=len(group)
+    for i,(center,directions,excluded) in enumerate(endpoints):
+        if i in grouped:continue
         use_arcs=bool(apply_relief and not any(excluded))
         if _near_outline(flat,center):
             if use_arcs:

@@ -7,8 +7,9 @@ import FreeCAD as App,Part
 from FreeCAD import Vector as V
 from campsmith_sheetmetal.flange import create_flange,upstream
 from campsmith_sheetmetal.flange_offsets import flange_offset_endpoints
-from campsmith_sheetmetal.projection import calculate
-from campsmith_sheetmetal.engine import _outer_bend_faces,_tangent_graph
+from campsmith_sheetmetal.projection import calculate,export_group
+from campsmith_sheetmetal.feature import create_feature
+from campsmith_sheetmetal.engine import _outer_bend_faces,_tangent_graph,flange_corner_contacts
 try:upstream()
 except ValueError:
     print("SKIP: installed SheetMetal add-on required.")
@@ -66,12 +67,41 @@ for gap in (0.,1.):
     cover=Part.makeBox(84,2,10,V(-42,30,42))
     assert abs(native.common(cover).Volume-modified.common(cover).Volume)<1e-6
     span_check(modified,10,42-gap)
-    for i,face in enumerate(modified.Faces,1):
-        if face.Surface.TypeId=='Part::GeomPlane' and face.Area>4799:
-            for relief in (False,True):
-                flat,bends,t,n=calculate(modified,i,automatic=True,apply_relief=relief,source=h)
-                assert flat.isValid() and len(bends)==5
-                if relief:assert sum(bend.native_relief for bend in bends)==2,(gap,i,relief,[(b.angle,b.native_relief) for b in bends])
+    assert len(flange_corner_contacts(modified,2.))==2
+    roots=[i for i,face in enumerate(modified.Faces,1)
+           if face.Surface.TypeId=='Part::GeomPlane' and face.Area>4799]
+    assert len(roots)==2
+    results={}
+    for i in roots:
+        for relief in (False,True):
+            flat,bends,t,n=calculate(modified,i,automatic=True,apply_relief=relief,source=h)
+            arcs=[e for e in flat.Edges if e.Curve.TypeId=='Part::GeomCircle']
+            radii=sorted(round(e.Curve.Radius,6) for e in arcs)
+            print("contact",gap,i,relief,n,flat.Area,len(flat.Wires),radii)
+            assert flat.isValid() and len(bends)==5 and len(flat.Wires)==1
+            # Four modeled reliefs must survive even with automatic relief OFF;
+            # their original R0.5 arcs stay in the exterior cut wire.
+            assert radii.count(.5)==4,(gap,i,relief,radii)
+            if relief:
+                assert sum(bend.native_relief for bend in bends)==2
+                assert n==4 and radii.count(2.)==2 and radii.count(1.)==10
+            else:assert n==0 and len(arcs)==4
+            if relief in results:
+                area,prior=results[relief]
+                assert abs(area-flat.Area)<1e-5 and prior==radii
+            results[relief]=(flat.Area,radii)
+    # Verify the actual output sketch and an editable DXF, not only the BRep.
+    if gap==0:
+        with TemporaryDirectory() as tmp:
+            u=create_feature(d,b,'Face'+str(roots[0]),True,2.,2.,True)
+            assert u.UpdateStatus=='Up to date' and u.ReliefCount==4
+            assert sum(isinstance(g,Part.ArcOfCircle) and abs(g.Radius-.5)<1e-5 for g in u.CutSketch.Geometry)==4
+            path=Path(tmp)/'relief.dxf'
+            export_group(u,str(path))
+            assert path.stat().st_size>1000
+            for name in [u.Name]+[sk.Name for sk in d.Objects if getattr(sk,'CSMOwner',None)==u]:
+                d.removeObject(name)
+            d.recompute()
     h.ReliefAllEnds=False;d.recompute()
     assert abs(h.Shape.Volume-native.Volume)<1e-6
 h.ReliefAllEnds=True;d.recompute()

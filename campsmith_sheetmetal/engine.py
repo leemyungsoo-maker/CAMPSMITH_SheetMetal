@@ -926,12 +926,23 @@ def flange_corner_contacts(shape, thickness, graph=None):
                 continue
             side = seam.Curve.Direction.normalize().cross(normal).normalize()
             low, high = _axial_interval(faces[cap], side)
-            if abs(high-low-thickness)>fuzz or abs(faces[cap].Area-seam.Length*thickness)>fuzz*max(1.,seam.Length):
+            # A relief may interrupt a wall/cap seam without shortening the
+            # cover flap. The intact rectangular end cap still has full axial
+            # span; its seam can be a proper subsegment of the opposite edge.
+            axis=seam.Curve.Direction.normalize()
+            zlow,zhigh=_axial_interval(faces[cap],axis)
+            span=zhigh-zlow
+            if abs(high-low-thickness)>fuzz or abs(faces[cap].Area-span*thickness)>fuzz*max(1.,span):
                 continue
             for end in faces[cap].Edges:
                 if end.Curve.TypeId!="Part::GeomLine" or not _parallel(end.Curve.Direction,seam.Curve.Direction):
                     continue
-                if abs(end.Length-seam.Length)>fuzz or abs(abs(side.dot(end.CenterOfMass-seam.CenterOfMass))-thickness)>fuzz:
+                dist=side.dot(end.CenterOfMass-seam.CenterOfMass)
+                if abs(end.Length-span)>fuzz or abs(abs(dist)-thickness)>fuzz:
+                    continue
+                # Match the full cap boundary to the actual shared segment,
+                # not merely its direction or its length.
+                if end.common(seam.translated(side*dist)).Length<seam.Length-fuzz:
                     continue
                 for adjacent in shape.ancestorsOfType(end,Part.Face):
                     owner=index[adjacent.hashCode()]

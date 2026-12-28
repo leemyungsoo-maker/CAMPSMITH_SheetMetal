@@ -75,12 +75,22 @@ def follow_body_tip(source,face_name,index):
         pass
     return source,face_name
 
-def validate_options(source,index,apply_relief,diameter,height,return_frame=False):
+def validate_options(source,index,apply_relief,diameter,height,return_frame=False,automatic=False):
     if not math.isfinite(height) or height<=0:
         raise ValueError("Bend label height must be positive.")
-    if apply_relief and (not math.isfinite(diameter) or diameter<=0):
+    if not automatic and (not math.isfinite(diameter) or diameter<=0):
         raise ValueError("Relief diameter must be positive.")
-    return calculate(source.Shape,index,diameter if apply_relief else None,return_frame=return_frame)
+    return calculate(source.Shape,index,diameter,return_frame=return_frame,
+                     apply_relief=apply_relief,automatic=automatic,source=source)
+
+def ensure_relief_options(obj,automatic=False):
+    _property(obj,'App::PropertyBool','AutoReliefDiameter',bool(automatic),'Options',
+              'Use the detected sheet thickness as the relief diameter')
+    if 'EffectiveReliefDiameter' not in obj.PropertiesList:
+        _property(obj,'App::PropertyLength','EffectiveReliefDiameter',0.,'Result',
+                  'Effective automatic or manual relief diameter',1)
+    obj.setEditorMode('ReliefDiameter',1 if automatic else 0)
+
 
 def _replace_geometry(sketch,geometry):
     # Keep each output's object identity. Constraints or hand edits are
@@ -138,7 +148,7 @@ class NominalUnfoldFeature:
             source,index=resolve_reference(obj)
             height=float(obj.LabelHeight.Value)
             enabled=bool(getattr(obj,'GenerateFoldedViews',False))
-            result=validate_options(source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height,return_frame=enabled)
+            result=validate_options(source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height,return_frame=enabled,automatic=bool(getattr(obj,"AutoReliefDiameter",False)))
             flat,bends,thickness,n=result[:4]
             cut,up,down,labels,up_angles,down_angles=projection_geometry(flat,bends,height)
             visible,hidden=[],[]
@@ -162,6 +172,8 @@ class NominalUnfoldFeature:
                     sketch.ViewObject.Visibility=bool(enabled and obj.ViewObject.Visibility)
                     if 'ShowInTree' in sketch.ViewObject.PropertiesList:
                         sketch.ViewObject.ShowInTree=enabled
+            if 'EffectiveReliefDiameter' in obj.PropertiesList:
+                obj.EffectiveReliefDiameter=thickness if obj.AutoReliefDiameter else float(obj.ReliefDiameter.Value)
             obj.SheetThickness=thickness
             obj.ReliefCount=n
             obj.UpAngles=up_angles
@@ -175,12 +187,19 @@ class NominalUnfoldFeature:
             obj.DownAngles=[]
             obj.ReliefCount=0
             obj.SheetThickness=0.
+            if 'EffectiveReliefDiameter' in obj.PropertiesList:obj.EffectiveReliefDiameter=0.
             for sketch in pattern_children(obj):
                 try:_replace_geometry(sketch,[])
                 except Exception:pass
             raise RuntimeError(obj.UpdateStatus)
 
+    def onChanged(self,obj,prop):
+        if prop=="AutoReliefDiameter" and "ReliefDiameter" in obj.PropertiesList:
+            obj.setEditorMode("ReliefDiameter",1 if obj.AutoReliefDiameter else 0)
+
     def onDocumentRestored(self,obj):
+        # Existing projects keep the previously saved manual diameter.
+        ensure_relief_options(obj,bool(getattr(obj,"AutoReliefDiameter",False)))
         # Upgrade generated sketches of existing v0.2.x features.
         def apply_defaults():
             try:
@@ -211,13 +230,14 @@ class NominalUnfoldFeature:
         pass
 
 
-def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.,generate_views=False,view_spacing=20.):
+def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.,generate_views=False,view_spacing=20.,automatic=True):
     obj=doc.addObject('App::FeaturePython','CSMNominalUnfold')
     obj.Label=source.Label+' - Nominal Unfold'
     _property(obj,'App::PropertyBool','CSMFlatPattern',True,'CAMPSMITH','Recognize nominal unfold',2)
     _property(obj,'App::PropertyLinkSub','ReferenceFace',(source,[face_name]),'Source','Linked model and reference face')
     _property(obj,'App::PropertyBool','ApplyRelief',bool(apply_relief),'Options','Apply tangent corner and bend-end relief')
     _property(obj,'App::PropertyLength','ReliefDiameter',diameter,'Options','Three-arc relief diameter')
+    ensure_relief_options(obj,automatic)
     _property(obj,'App::PropertyLength','LabelHeight',label_height,'Options','Bend angle label height')
     _property(obj,'App::PropertyLength','SheetThickness',0.,'Result','Detected sheet thickness',1)
     _property(obj,'App::PropertyInteger','ReliefCount',0,'Result','Generated relief locations',1)

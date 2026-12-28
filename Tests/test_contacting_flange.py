@@ -48,33 +48,24 @@ for i in roots:
     assert sorted(round(e.Length,5) for e in flat.Edges).count(100.)==2
     assert abs(flat.BoundBox.XLength-116)<TOL and abs(flat.BoundBox.YLength-116)<TOL
     assert all(abs(abs(b.angle)-90)<TOL for b in bends)
-    # Match the specified extended-corner shape: three arcs of R=D/2
-    # and a tangent segment parallel to one bend, offset by R.
+    # Manufacturer rule: centre and ordinary side D/2; extended side D.
     for diameter in (1.,2.,3.,4.):
         r=diameter/2
         cut,rb,_,n=calculate(s,i,diameter)
         assert n==4 and cut.isValid()
         arcs=[e for e in cut.Edges if e.Curve.TypeId=='Part::GeomCircle']
-        assert len(arcs)==12 and all(abs(e.Curve.Radius-r)<TOL for e in arcs)
+        assert len(arcs)==12
+        assert sum(abs(e.Curve.Radius-r)<TOL for e in arcs)==8
+        assert sum(abs(e.Curve.Radius-diameter)<TOL for e in arcs)==4
         assert all(abs(b.line.Length-(100-2*r))<TOL for b in rb)
-        for x,y in ((8.,8.),(8.,108.),(108.,8.),(108.,108.)):
-            center=V(x,y,0)
-            a=next(e for e in arcs if (e.Curve.Center-center).Length<TOL)
-            assert abs(a.Length-4*math.pi*r/3)<TOL
-        segments=[e for e in cut.Edges if e.Curve.TypeId=='Part::GeomLine'
-                  and abs(e.Length-(2-r))<TOL] if r<2 else []
-        if r<2:
-            assert len(segments)==4
-            for e in segments:
-                # For this tray, the completed relief follows a horizontal
-                # or vertical bend line exactly one radius away.
-                m=e.CenterOfMass
-                if e.BoundBox.XLength>TOL:
-                    assert abs(min(abs(m.y-8),abs(m.y-108))-r)<TOL
-                else:
-                    assert abs(min(abs(m.x-8),abs(m.x-108))-r)<TOL
-        # No relief is added or edge altered when the option is disabled.
-        assert abs(cut.Area)<expected and cut.Area>expected-100.
+        assert cut.Area<expected
+        gap,gb,_,n=calculate(s,i,diameter,apply_relief=False)
+        assert n==0 and gap.isValid()
+        assert abs(gap.Area-(expected-4*2*r))<TOL
+        assert all(e.Curve.TypeId=='Part::GeomLine' for e in gap.Edges)
+        assert all(abs(b.line.Length-100)<TOL for b in gb)
+    auto,_,_,n=calculate(s,i,999.,automatic=True,apply_relief=True)
+    assert n==4 and abs(auto.Area-calculate(s,i,2.)[0].Area)<TOL
 # The recognition scales with sheet thickness, rather than hard-coding 2 mm.
 for thickness in (1.5,3.):
     test=tray(thickness,thickness,60.,5.)
@@ -84,6 +75,11 @@ for thickness in (1.5,3.):
             f,bends,t=flatten(test,i)
             assert abs(t-thickness)<TOL and len(bends)==4
             assert abs(f.Area-(3600.+2*60*5+2*(60+2*thickness)*5))<TOL
+            auto,_,_,n=calculate(test,i,automatic=True,apply_relief=True)
+            assert n==4
+            radii=[e.Curve.Radius for e in auto.Edges if e.Curve.TypeId=='Part::GeomCircle']
+            assert sum(abs(r-thickness)<TOL for r in radii)==4
+            assert sum(abs(r-thickness/2)<TOL for r in radii)==8
 
 # Looking toward the +X face: surviving corner seams at y=0 and 100
 # must be visible, including the entire 8 mm wall height.
@@ -107,6 +103,7 @@ with TemporaryDirectory() as tmp:
     for i in roots:
         u=create_feature(doc,source,'Face'+str(i),False,2.,2.,True,20.)
         assert u.UpdateStatus=='Up to date',u.UpdateStatus
+        assert u.AutoReliefDiameter and abs(u.EffectiveReliefDiameter.Value-2.)<TOL
         assert u.ViewSketch.GeometryCount and u.HiddenViewSketch.GeometryCount
         path=Path(tmp)/('view'+str(i)+'.dxf')
         export_group(u,str(path))
@@ -118,5 +115,13 @@ with TemporaryDirectory() as tmp:
         assert sum(isinstance(g,Part.ArcOfCircle) for g in u.CutSketch.Geometry)==12,(u.CutSketch.GeometryCount,[type(g).__name__ for g in u.CutSketch.Geometry])
         export_group(u,str(path))
         assert path.stat().st_size>1000
+        u.AutoReliefDiameter=False
+        u.ReliefDiameter=1.
+        doc.recompute()
+        assert u.UpdateStatus=='Up to date' and abs(u.EffectiveReliefDiameter.Value-1.)<TOL
+        u.ApplyRelief=False
+        doc.recompute()
+        assert u.UpdateStatus=='Up to date' and u.ReliefCount==0
+        assert not any(isinstance(g,Part.ArcOfCircle) for g in u.CutSketch.Geometry)
     App.closeDocument(doc.Name)
 print('Flush contacting flange extensions, inside/outside references, visible seams and DXF passed.')

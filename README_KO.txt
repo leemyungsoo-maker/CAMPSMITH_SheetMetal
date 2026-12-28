@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.4.2
+CAMPSMITH Sheet Metal — v0.5.0
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -32,6 +32,20 @@ FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 기존 SheetMetal 워크벤치 및 FreeCAD 설치 파일은 수정하지 않습니다.
 이미 수정한 SheetMetal 설치본과도 별개의 폴더에서 실행됩니다.
 외부 Python 패키지를 별도로 설치할 필요는 없습니다.
+
+[Flange — 플랜지]
+Flange 명령은 별도로 설치된 SheetMetal의 Make Wall 계산 및 작업 패널을
+사용합니다 (v0.8.31 API 테스트). 다른 명령은 독립적으로 작동합니다.
+1. 동일 판재의 모서리 하나 이상을 선택하고 Flange를 실행합니다.
+2. 기본값: Bend Radius 0.0, Auto Miter OFF, Relief Cuts OFF,
+   Round, Width 1.0 mm, Depth 1.0 mm.
+3. Offsets 탭의 Relief Cuts 그룹 체크박스로 릴리프를 켜고 끕니다.
+   OFF로 바꾸어도 폭과 깊이는 유지됩니다. ON일 때 원본 SheetMetal의
+   gap 및 minReliefGap 규칙에 따라 가공됩니다.
+4. 피처를 더블 클릭해 편집할 수 있습니다. 원본 SheetMetal의 설정은
+   변경하지 않습니다.
+5. Relief Cuts ON인 Flange에서 발생한 절곡은 Nominal Unfold의 추가
+   원형 릴리프 대상에서 제외합니다. 공동 코너의 기존 릴리프도 보존합니다.
 
 [Sharp Fold — R0 절곡]
 1. 판금 솔리드의 평면에 스케치를 작성합니다.
@@ -92,8 +106,9 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
    선택 면 방향에 따라 절곡 각도 부호가 바뀝니다.
 2. Nominal Unfold 아이콘을 클릭합니다.
 3. Apply corner and bend-end relief를 체크하거나 해제합니다.
-   체크하면 Relief diameter (mm) 값을 입력합니다.
-   기본 직경 2 mm = 세 원호 각각 R1 mm.
+   Automatic (Sheet Thickness) 기본 ON: 모재 두께를 직경 D로 사용.
+   OFF: Relief diameter (mm) 값을 직접 입력합니다.
+   원형 릴리프를 꺼도 이 직경으로 연장 플랜지 이격을 계산합니다.
    Bend label height 기본값은 2 mm입니다.
    Generate folded views (기본 ON): 원본 절곡 형상의 상하좌우 투상도.
    View spacing: 전개도와 투상도 간격 (기본 20 mm).
@@ -125,7 +140,7 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
 Bend label height, Generate folded views, View spacing을 변경할 수
 있습니다. 기존 피처는 편집 전까지 전개도만 유지합니다. 속성 창의 Options 그룹에서도
 동일 설정을 편집할 수 있습니다. Cancel은 변경을 반영하지 않습니다.
-릴리프 OFF 상태에서도 입력한 직경은 기억합니다.
+릴리프 OFF 상태에서도 입력한 직경은 기억합니다. 기존 피처는 저장된 수동 직경을 유지하며, Automatic을 켜서 두께 연동으로 바꿀 수 있습니다.
 기준면이 삭제되거나 토폴로지가 크게 변경되면 Reference Face 속성에서
 새 면을 지정해야 할 수 있습니다. 전개 결과가 유효하지 않으면
 이전 스케치는 비우고 DXF 내보내기를 차단합니다.
@@ -156,11 +171,15 @@ Open, Teardrop, Rolled Hem 및 반경이 있는 Hem은 지원하지 않습니다
 [릴리프]
 - 3면이 만나는 안쪽 코너 및 절곡선이 직선 절단 외곽에 닿는 끝점
   모두 동일한 원리로 세 개의 접선 원호를 생성합니다.
-- 입력 직경의 절반이 중앙 원호와 양쪽 접선 원호 각각의 반경입니다.
+- 일반 코너에서 입력 직경 D의 절반이 중앙 및 양쪽 접선 원호 반경입니다.
+- 판 두께만큼 연장하여 맞닿는 직각 코너는 중앙/일반 쪽 R=D/2,
+  연장 쪽 R=D를 사용합니다. A/B 각각 해당하는 끝에 적용합니다.
 - 외곽을 잘라 개방된 오목한 릴리프를 만들고, 절곡선도 릴리프에서
   정확히 종료되도록 잘라냅니다.
 - 절곡선이 만나는 동일한 코너에는 중복하여 릴리프를 생성하지 않습니다.
-- OFF 상태에서는 모델의 기존 형상만 전개합니다.
+- OFF 상태에서는 원호 없이 전개하되, 확인된 연장 플랜지 끝쪽은
+  절곡선에서 D/2 간격을 직각으로 이격합니다.
+- 기존 릴리프가 켜진 Flange의 식별 가능한 절곡에는 추가 원호를 만들지 않습니다.
 
 [Export DXF]
 1. Nominal Unfold 피처 또는 그 하위 스케치를 선택합니다.
@@ -185,6 +204,17 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.0 변경 사항]
+- Flange 명령과 피처별 Relief Cuts 토글 추가.
+- Nominal Unfold의 자동(두께) 및 수동 직경, 연장측 R=D 공식 추가.
+- 원형 릴리프 OFF일 때도 연장측 직각 이격 D/2 유지.
+- 기존 릴리프가 켜진 Flange에서 추가 릴리프 생성 방지.
+- 검증 환경: FreeCAD 1.0 및 SheetMetal 0.8.31.
+  기존 명령, 혼합 ON/OFF 플랜지, Body 위치 변경 및 저장/재열기 테스트.
+  실제 Windows FreeCAD 26.3의 GUI는 추가 확인이 필요합니다.
+- 면/접촉 경계가 소거되거나 후속 피처가 절곡을 이동시키는 복잡한
+  형상에서는 릴리프 출처를 식별하지 못할 수 있습니다.
 
 [v0.4.2 변경 사항]
 - 맞닿은 플랜지의 두 절곡선 교차점이 전개 외곽 내부로 들어간 경우에도

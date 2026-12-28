@@ -115,27 +115,43 @@ def _offset_corner(flat, center, directions, thickness):
     return matches[0] if len(matches)==1 else None
 
 
-def make_offset_relief_cutter(flat, center, radius, corner):
-    """Relief for the extended flange: center on the bend intersection.
+def make_offset_gap_cutter(flat, center, radius, corner):
+    """Square clearance: remove only the extended flap strip, D/2 deep."""
+    q,u,v,_,l2=corner
+    if radius>=l2-TOL:
+        raise ValueError("Corner gap is too large for the extended flange.")
+    points=[center,q,q+v*radius,center+v*radius,center]
+    cutter=Part.Face(Part.makePolygon(points))
+    if abs(flat.common(cutter).Area-cutter.Area)>max(.001,cutter.Area*1e-5):
+        raise ValueError("Corner gap intersects another cut.")
+    return cutter
 
-    The central arc and the two blends all have radius R. The extended
-    flange boundary leaves the central circle tangentially along a line
-    at exactly R from the bend line, then rounds into the flange end.
+
+def make_offset_relief_cutter(flat, center, radius, corner):
+    """Central and ordinary blend R=D/2; extended-side blend R=D.
+
+    If the extension is wider than D, maintain a straight tangent D/2
+    from the bend line. Otherwise solve external circle-circle tangency.
     """
     q,u,v,l1,l2=corner
     d=(q-center).Length
-    # A full R-wide setback of the extended end is possible only when the
-    # offset is at least R; reject an impossible request rather than guess.
-    if d<radius-TOL:
-        raise ValueError("Corner relief radius exceeds the flange extension. Reduce relief diameter.")
+    R=2*radius
     a1=center+u*(sqrt(3)*radius)
     f1=a1-v*radius
     t1=center+(f1-center)*.5
-    t2=center+v*radius
-    end_parallel=center+u*max(0.,d-radius)+v*radius
-    f2=end_parallel+v*radius
-    a2=q+v*(2*radius)
-    if sqrt(3)*radius-d>l1-TOL or 2*radius>l2-TOL:
+    if d>=R-TOL:
+        t2=center+v*radius
+        end_parallel=center+u*max(0.,d-R)+v*radius
+        height=radius+R
+        f2=end_parallel+v*R
+    else:
+        dx=d-R
+        height=sqrt((radius+R)**2-dx**2)
+        f2=center+u*dx+v*height
+        t2=center+(f2-center)*(radius/(radius+R))
+        end_parallel=t2
+    a2=q+v*height
+    if sqrt(3)*radius-d>l1-TOL or height>l2-TOL:
         raise ValueError("Relief diameter too large for extended flange corner.")
     s1=_minor_sign(f1,a1,t1)
     s2=_minor_sign(f2,end_parallel,a2)
@@ -145,8 +161,6 @@ def make_offset_relief_cutter(flat, center, radius, corner):
     if (end_parallel-t2).Length>TOL:
         edges.append(Part.makeLine(t2,end_parallel))
     edges.append(_arc(f2,end_parallel,a2,s2))
-    # The cutter closes along the original perimeter (and its straight
-    # continuation if the first blend starts before the displaced corner).
     edges.extend(Part.makeLine(a,b) for a,b in ((a2,q),(q,a1)) if not _near(a,b))
     wire=Part.Wire(edges)
     if not wire.isClosed():
@@ -165,10 +179,12 @@ def clip_bend_lines(flat,bends):
     for b in bends:
         for e in flat.common(b.line).Edges:
             if e.Length>TOL:
-                clipped.append(BendInfo(e,b.angle,b.radius))
+                segment=BendInfo(e,b.angle,b.radius)
+                segment.native_relief=getattr(b,'native_relief',False)
+                clipped.append(segment)
     return clipped
 
-def add_reliefs(flat,bends,diameter,thickness=None):
+def add_reliefs(flat,bends,diameter,thickness=None,apply_relief=True):
     if diameter<=0:raise ValueError("Corner relief diameter must be positive.")
     clipped=clip_bend_lines(flat,bends)
     endpoints=[]
@@ -180,19 +196,28 @@ def add_reliefs(flat,bends,diameter,thickness=None):
         for p,q in ((a,b),(b,a)):
             record=next((item for item in endpoints if _near(p,item[0],.001)),None)
             if record is None:
-                record=(p,[])
+                record=(p,[],[])
                 endpoints.append(record)
             direction=_unit(q-p)
             if not any(direction.dot(old)>1-1e-7 for old in record[1]):
                 record[1].append(direction)
+            record[2].append(getattr(bend,"native_relief",False))
     cutters=[]
-    for center,directions in endpoints:
+    count=0
+    for center,directions,excluded in endpoints:
+        use_arcs=bool(apply_relief and not any(excluded))
         if _near_outline(flat,center):
-            cutters.append(make_relief_cutter(flat,center,diameter/2)[0])
+            if use_arcs:
+                cutters.append(make_relief_cutter(flat,center,diameter/2)[0])
+                count+=1
         else:
             corner=_offset_corner(flat,center,directions,thickness)
             if corner is not None:
-                cutters.append(make_offset_relief_cutter(flat,center,diameter/2,corner))
+                if use_arcs:
+                    cutters.append(make_offset_relief_cutter(flat,center,diameter/2,corner))
+                    count+=1
+                else:
+                    cutters.append(make_offset_gap_cutter(flat,center,diameter/2,corner))
     current=flat
     for c in cutters:
         if abs(current.common(c).Area-c.Area)>max(.001,c.Area*1e-5):
@@ -200,4 +225,4 @@ def add_reliefs(flat,bends,diameter,thickness=None):
         current=current.cut(c)
         if not current.isValid() or not current.Faces or current.Area<=0:
             raise ValueError("Relief removed or invalidated the sheet.")
-    return current,clip_bend_lines(current,bends),len(cutters)
+    return current,clip_bend_lines(current,bends),count

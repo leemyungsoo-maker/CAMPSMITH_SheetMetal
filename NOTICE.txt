@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal v0.4.2
+CAMPSMITH Sheet Metal v0.5.0
 
 This package contains an adapted derivative of FreeCAD SheetMetal
 SheetMetalNewUnfolder.py (SheetMetal v0.8.31),
@@ -25,3 +25,6 @@ Sharp Fold icon: adapted by recoloring the FreeCAD SheetMetal icon
 Resources/icons/SheetMetal_AddFoldWall.svg (blob aa4e02c7253776876416000f44e4004e00404a1c9).
 Upstream: https://github.com/shaise/FreeCAD_SheetMetal
 Original SVG creator metadata ([maxwxyz], FreeCAD LGPL2+) is retained.
+
+The Flange adapter invokes the installed SheetMetal v0.8.31 Make Wall API
+and task form at runtime; it does not copy or modify those installed files.

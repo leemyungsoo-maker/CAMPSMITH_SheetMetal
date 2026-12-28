@@ -47,14 +47,20 @@ def _edge_geometry(e):
         return Part.Arc(e.valueAt(e.FirstParameter),e.valueAt((e.FirstParameter+e.LastParameter)/2),e.valueAt(e.LastParameter))
     raise ValueError("Unrepresentable cut geometry: "+e.Curve.TypeId)
 
-def calculate(shape,face_number,relief_diameter=None,return_frame=False):
+def calculate(shape,face_number,relief_diameter=None,return_frame=False,
+              apply_relief=None,automatic=False,source=None):
+    """Automatic D=t or manual D. Square corner clearance is independent of arcs."""
     result=flatten(shape,face_number,return_frame=return_frame)
     flat,bends,thickness=result[:3]
-    if relief_diameter is not None:
-        flat,bends,n=add_reliefs(flat,bends,relief_diameter,thickness)
-    else:
-        bends=clip_bend_lines(flat,bends);n=0
+    if apply_relief is None:
+        apply_relief=relief_diameter is not None
+    diameter=thickness if automatic or relief_diameter is None else relief_diameter
+    if source is not None and apply_relief:
+        from .flange import mark_native_relief_bends
+        mark_native_relief_bends(source,bends,thickness)
+    flat,bends,n=add_reliefs(flat,bends,diameter,thickness,apply_relief=apply_relief)
     return (flat,bends,thickness,n,result[3]) if return_frame else (flat,bends,thickness,n)
+
 
 def apply_sketch_display_defaults(sketch,cut=False):
     """Keep generated projections as linework; DXF colors are independent."""

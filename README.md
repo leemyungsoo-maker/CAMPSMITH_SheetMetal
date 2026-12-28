@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.4.2**
+**Version 0.5.0**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -12,12 +12,13 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 
 - **Multi-Body Pocket:** cut several independent Bodies using one shared master sketch, with linked native Pockets and automatic updates.
 - **Create Body / Create Sketch:** native Part Design commands available directly in the CAMPSMITH toolbar.
+- **Flange:** native SheetMetal Make Wall solver, with CAMPSMITH defaults (R0, Auto Miter off, Round relief, width/depth 1 mm, Relief Cuts off).
 - **Sharp Fold:** folds a single uniform sheet along a straight sketch line with an exact zero inner radius and an outer radius equal to sheet thickness. The 3D feature remains linked to its source and bend sketch.
 - **Nominal Unfold:** generates linked 2D sketches of the cut profile, positive and negative bend lines, and bend angle labels. No additional 3D unfolded solid is created.
 - **Zero Bend Deduction (Inside):** uses nominal inside dimensions, without a K-factor input. For example, a U-shaped part with nominal inside dimensions of 100 + 10 + 10 mm develops to 120 mm.
 - **Automatic updates:** edits to the source model trigger regeneration on document recompute. Double-click the Nominal Unfold feature to adjust relief and label options.
 - **Flat Hem:** supports closed 180° hems with zero inner radius. Nominal development is the sum of the two straight-leg lengths; hem labels are signed +180° / -180°. Open, teardrop and rolled hems are not supported.
-- **Optional tangent relief:** three tangent circular arcs at eligible inside corners and straight-edge bend ends, with user-defined diameter. A diameter of 2 mm gives three R1 mm arcs.
+- **Optional tangent relief:** automatic diameter equal to sheet thickness, or one manual diameter D. Ordinary corners use three R=D/2 arcs; the extending side of a recognized flush-contact corner uses R=D. With relief off the extended side retains a square D/2 clearance.
 - **Optional folded views:** four 1:1 orthographic projections of the original folded solid, aligned around the selected-reference-face flat pattern; sharp and silhouette edges plus hidden lines, without tangent seams. Default on for new commands.
 - **Export DXF:** R2000, millimetres, 1:1 scale, with structured layers, signed bend lines and editable angle text.
 - Supports selection of either an inside or outside planar reference face, including supported zero-inner-radius (R0) bends. The chosen face determines bend direction.
@@ -26,7 +27,7 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 
 ## Installation
 
-FreeCAD 1.0 has been used for kernel and GUI development tests, and FreeCAD 26.3 on Windows for interactive use during development. Other versions and platforms are not guaranteed. No extra Python packages are required.
+FreeCAD 1.0 has been used for kernel and GUI development tests, and FreeCAD 26.3 on Windows for interactive use during development. Other versions and platforms are not guaranteed. No extra Python packages are required. **Flange requires the separate SheetMetal add-on** (tested with the v0.8.31 API). The other commands do not require it.
 
 ### FreeCAD Addon Manager (custom repository)
 
@@ -46,6 +47,14 @@ This repository is independently distributed, not assumed to be listed in the of
 4. Confirm that Mod/CAMPSMITH_SheetMetal/InitGui.py exists, then restart FreeCAD and select **CAMPSMITH Sheet Metal** in the workbench selector.
 
 If replacing a manual installation, back up and remove the old workbench folder first; do not keep duplicate copies installed.
+
+## Flange
+
+1. Select one or more edges on the same sheet (current Body Tip or a Part solid), then click **Flange**. Optionally select a native offset/angle reference.
+2. The native SheetMetal Flange properties panel opens with live recompute. Defaults: Bend Radius 0 mm, Auto Miter off, Relief Cuts off, Round, Width 1 mm, Depth 1 mm.
+3. In **Offsets**, check the **Relief Cuts** group to enable the native cuts. Unchecking it disables cuts without clearing width/depth. Native gap/relief minimum-gap rules still apply.
+4. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
+5. Nominal Unfold preserves native reliefs and excludes the associated bends from additional tangent relief generation. Shared corners with an excluded bend retain the native geometry. Recognized flush-contact extension clearance is independent of rounded relief.
 
 ## Sharp Fold
 
@@ -71,7 +80,7 @@ Use a master sketch independent of the target Bodies, to avoid circular dependen
 
 1. Select a planar face of the finished, single-solid sheet-metal model.
 2. Click **Nominal Unfold**.
-3. Enable **Apply corner and bend-end relief** if required. Set the relief diameter and bend label height. **Generate folded views** is checked by default; set View spacing (default 20 mm), or uncheck it for a cutting-only flat pattern. Then confirm.
+3. Enable **Apply corner and bend-end relief** if required. **Automatic (Sheet Thickness)** is on by default and uses D=sheet thickness; turn it off to enter one manual D. This setting also controls square extension clearance when relief is off. Set the bend label height. **Generate folded views** is checked by default; set View spacing (default 20 mm), or uncheck it for a cutting-only flat pattern. Then confirm.
 4. The resulting Nominal Unfold feature contains Cut, Bend (+), Bend (-), and Bend Angles. With folded views enabled, Folded Views and Hidden Lines contain the surrounding orthographic views. The Cut sketch is black in FreeCAD and all generated sketches have MakeInternals disabled. Existing features retain the flat-only setting until edited.
 5. To edit the options, double-click Nominal Unfold in the tree. The original model is hidden but retained. Recompute updates the linked sketches when the source changes.
 6. Select the feature or one of its child sketches and click **Export DXF**.
@@ -103,6 +112,14 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.0
+
+- New Flange command with native live preview and independent Relief Cuts toggle; default R0, Auto Miter off, Round, width and depth 1 mm.
+- Automatic or manual relief diameter. Existing Nominal Unfold features retain the previously stored manual diameter on restoration.
+- For recognized perpendicular flush-contact extensions (Extend A/B equal to thickness), centre and ordinary blend R=D/2, extended-side blend R=D. With relief disabled, create only the straight D/2 clearance. Each detected end is handled independently.
+- Preserve native Flange reliefs by identifying the bends produced by each feature. Coverage is limited to identifiable cylinders in the source feature chain; arbitrary downstream transformations or erased seams can prevent recognition.
+- Tested in FreeCAD 1.0 with SheetMetal v0.8.31, including mixed enabled/disabled flange features, Body placement, save/reopen, linked sketch and DXF regression tests. Windows FreeCAD 26.3 GUI still requires verification.
 
 ## Changes in v0.4.2
 

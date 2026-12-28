@@ -9,7 +9,8 @@ except ImportError:
     from PySide import QtGui as QtWidgets
 
 from .projection import export_group
-from .feature import create_feature,follow_body_tip,resolve_reference,validate_options,pattern_children,_face_at,ensure_view_options
+from .feature import create_feature,follow_body_tip,resolve_reference,validate_options,pattern_children,_face_at,ensure_view_options,ensure_relief_options
+from .engine import _development_thickness
 ICONS=Path(__file__).resolve().parent/'icons'
 
 def _message(title,error):
@@ -32,7 +33,7 @@ def _selection():
     return obj,names[0],i
 
 class NominalOptions(QtWidgets.QDialog):
-    def __init__(self,parent=None,apply_relief=False,diameter=2.,height=2.,generate_views=True,spacing=20.):
+    def __init__(self,parent=None,apply_relief=False,diameter=2.,height=2.,generate_views=True,spacing=20.,automatic=True,thickness=2.):
         super().__init__(parent)
         self.setWindowTitle("Nominal Unfold")
         self.setMinimumWidth(330)
@@ -40,16 +41,25 @@ class NominalOptions(QtWidgets.QDialog):
         form=QtWidgets.QFormLayout()
         self.relief=QtWidgets.QCheckBox("Apply corner and bend-end relief")
         form.addRow(self.relief)
+        self.automatic=QtWidgets.QCheckBox("Automatic (Sheet Thickness)")
+        self.automatic.setChecked(bool(automatic))
+        form.addRow(self.automatic)
         self.diameter=QtWidgets.QDoubleSpinBox()
-        self.diameter.setRange(.01,1000.)
+        self.diameter.setRange(.001,1000.)
         self.diameter.setDecimals(3)
-        self.diameter.setValue(diameter)
         self.diameter.setSingleStep(.5)
         self.diameter.setSuffix(" mm")
-        self.diameter.setEnabled(False)
-        self.relief.toggled.connect(self.diameter.setEnabled)
+        self.manual_diameter=diameter
+        self.thickness=thickness
+        def refresh(auto):
+            if auto:
+                self.manual_diameter=self.diameter.value()
+            self.diameter.setValue(self.thickness if auto else self.manual_diameter)
+            self.diameter.setEnabled(not auto)
+        self.diameter.setValue(diameter)
+        self.automatic.toggled.connect(refresh)
+        refresh(bool(automatic))
         self.relief.setChecked(apply_relief)
-        self.diameter.setEnabled(apply_relief)
         form.addRow("Relief diameter",self.diameter)
         self.height=QtWidgets.QDoubleSpinBox()
         self.height.setRange(.1,100.)
@@ -89,10 +99,17 @@ class NominalUnfoldCommand:
             _message("Nominal Unfold","Select exactly one planar face of a sheet-metal solid.")
             return
         source,face_name,index=selected
-        options=NominalOptions(Gui.getMainWindow())
+        try:
+            source,face_name=follow_body_tip(source,face_name,index)
+            index=_face_at(source,face_name)
+            thickness=_development_thickness(source.Shape,index-1)
+        except Exception as error:
+            _message("Nominal Unfold",error);return
+        options=NominalOptions(Gui.getMainWindow(),thickness=thickness)
         result=options.exec() if hasattr(options,'exec') else options.exec_()
         if result!=QtWidgets.QDialog.Accepted:return
-        diameter=options.diameter.value()
+        automatic=options.automatic.isChecked()
+        diameter=options.manual_diameter if automatic else options.diameter.value()
         apply_relief=options.relief.isChecked()
         height=options.height.value()
         doc=source.Document
@@ -100,9 +117,9 @@ class NominalUnfoldCommand:
         try:
             source,face_name=follow_body_tip(source,face_name,index)
             index=_face_at(source,face_name)
-            validate_options(source,index,apply_relief,diameter,height)
+            validate_options(source,index,apply_relief,diameter,height,automatic=automatic)
             doc.openTransaction("CAMPSMITH Nominal Unfold");begun=True
-            group=create_feature(doc,source,face_name,apply_relief,diameter,height,options.views.isChecked(),options.spacing.value())
+            group=create_feature(doc,source,face_name,apply_relief,diameter,height,options.views.isChecked(),options.spacing.value(),automatic=automatic)
             doc.commitTransaction();begun=False
             # Hide the 3D source for clear drawing view, never delete it.
             source.ViewObject.Visibility=False
@@ -117,13 +134,20 @@ class NominalUnfoldCommand:
 
 def edit_feature(obj):
     """Used by the view provider on double click, with current option values."""
+    try:
+        source,index=resolve_reference(obj)
+        thickness=_development_thickness(source.Shape,index-1)
+    except Exception as error:
+        _message("Edit Nominal Unfold",error);return
     options=NominalOptions(Gui.getMainWindow(),bool(obj.ApplyRelief),
                            float(obj.ReliefDiameter.Value),float(obj.LabelHeight.Value),
                            bool(getattr(obj,'GenerateFoldedViews',False)),
-                           float(getattr(obj,'ViewSpacing',20.)))
+                           float(getattr(obj,'ViewSpacing',20.)),
+                           bool(getattr(obj,'AutoReliefDiameter',False)),thickness)
     result=options.exec() if hasattr(options,'exec') else options.exec_()
     if result!=QtWidgets.QDialog.Accepted:return
-    diameter=options.diameter.value()
+    automatic=options.automatic.isChecked()
+    diameter=options.manual_diameter if automatic else options.diameter.value()
     apply_relief=options.relief.isChecked()
     height=options.height.value()
     doc=obj.Document
@@ -131,10 +155,11 @@ def edit_feature(obj):
     try:
         doc.recompute()
         source,index=resolve_reference(obj)
-        validate_options(source,index,apply_relief,diameter,height)
+        validate_options(source,index,apply_relief,diameter,height,automatic=automatic)
         doc.openTransaction("Edit Nominal Unfold");begun=True
         obj.ApplyRelief=apply_relief
         obj.ReliefDiameter=diameter
+        ensure_relief_options(obj,automatic)
         obj.LabelHeight=height
         ensure_view_options(obj,options.views.isChecked(),options.spacing.value())
         obj.touch()

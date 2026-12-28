@@ -1197,6 +1197,7 @@ def unfold_skin(shape, root, calculator, thickness=None):
             cut,bend=unroll_cylinder(face,uv,calculator,thickness,seams)
             projected.extend(e.transformed(before*alignment) for e in cut)
             bend.line=bend.line.transformed(before*alignment)
+            bend.physical_face=face
             bendinfos.append(bend)
             after=before*transform
         elif kind=="Part::GeomPlane":
@@ -1205,7 +1206,9 @@ def unfold_skin(shape, root, calculator, thickness=None):
                 if j in sharp:
                     joint=edges[j]
                     transform,angle=sharp_unbend_transform(faces[parent],face,joint)
-                    bendinfos.append(BendInfo(joint.transformed(before),angle,0.0))
+                    bend=BendInfo(joint.transformed(before),angle,0.0)
+                    bend.physical_face=faces[sharp[j]]
+                    bendinfos.append(bend)
                     after=before*transform
             projected.extend(e.transformed(after) for e in face.Edges if e.hashCode() not in seams)
         else:

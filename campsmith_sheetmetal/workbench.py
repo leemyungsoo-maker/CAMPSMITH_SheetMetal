@@ -3,7 +3,7 @@ from pathlib import Path
 import FreeCADGui as Gui
 
 ICON = str(Path(__file__).resolve().parent / "icons" / "workbench.svg")
-COMMANDS = ["CSM_SharpFold", "CSM_NominalUnfold", "CSM_ExportDXF"]
+COMMANDS = ["PartDesign_Body", "PartDesign_NewSketch", "CSM_SharpFold", "CSM_MultiBodyPocket", "CSM_NominalUnfold", "CSM_ExportDXF"]
 
 def register_workbench(base):
     if "CAMPSMITHSheetMetalWorkbench" in Gui.listWorkbenches():
@@ -15,7 +15,10 @@ def register_workbench(base):
         Icon = ICON
 
         def Initialize(self):
-            from . import commands, sharp_command
+            # Load native Part Design/Sketcher commands without switching
+            # away from this workbench. They remain the stock commands.
+            import PartDesignGui, SketcherGui
+            from . import commands, sharp_command, multi_pocket_command
             self.appendToolbar("CAMPSMITH Sheet Metal", COMMANDS)
             self.appendMenu("CAMPSMITH Sheet Metal", COMMANDS)
 

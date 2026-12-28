@@ -189,6 +189,82 @@ def _connected_relief_cutter(flat,centers,radius):
     return cutter
 
 
+def _stepped_relief_corner(flat,p,pdirs,q,qdirs,thickness):
+    """Recognize the thickness-wide two-end step in a covered flange corner.
+
+    In local coordinates: P=(0,0), Q=(t,0), shoulder=(t,t).
+    The first bend extends along -u from P, the second along -w from Q;
+    the outside contour runs up from both P and Q. Merely having nearby
+    endpoints, or a single concave corner, is intentionally insufficient.
+    """
+    if thickness is None or thickness<=TOL or len(pdirs)!=1 or len(qdirs)!=1:
+        return None
+    distance=(q-p).Length
+    if abs(distance-thickness)>1e-3:return None
+    u=(q-p)/distance
+    if pdirs[0].dot(-u)<1-1e-7:return None
+    w=-qdirs[0]
+    if abs(u.dot(w))>1e-7:return None
+    def ray_length(point,direction):
+        rays=_boundary_lines(flat,point)
+        if len(rays)!=2:return None
+        return next((length for d,length in rays if d.dot(direction)>1-1e-7),None)
+    lp=ray_length(p,w)
+    pq=ray_length(p,u)
+    qp=ray_length(q,-u)
+    lq=ray_length(q,w)
+    if any(length is None for length in (lp,pq,qp,lq)):return None
+    if abs(pq-distance)>1e-3 or abs(qp-distance)>1e-3 or abs(lq-thickness)>1e-3:
+        return None
+    shoulder=q+w*lq
+    out=ray_length(shoulder,u)
+    back=ray_length(shoulder,-w)
+    if out is None or back is None or abs(back-lq)>1e-3:return None
+    # Verify which side of the step is actually material, not just the
+    # directions of three straight edges.
+    probe=min(.01,thickness*.05)
+    if any(not flat.isInside(point+inside*probe,1e-7,False)
+           or flat.isInside(point-inside*probe,1e-7,False)
+           for point,inside in ((p+w*lp*.5,-u),((p+q)*.5,-w),
+                                (q+w*lq*.5,u),(shoulder+u*out*.5,-w))):
+        return None
+    return u,w,shoulder,lp,out
+
+
+def _stepped_relief_cutter(flat,p,q,radius,corner):
+    """Three equal-radius tangent arcs and a straight D/2 clearance.
+
+    Keep the bend endpoints fixed. Instead of blending the right arc
+    back to the old vertical boundary (a short hook), continue its tangent
+    up to the next shoulder, displaced by D/2 from the second bend line.
+    The remaining flange length and the OFF outline are not changed.
+    """
+    u,w,shoulder,lp,out=corner
+    setback=sqrt(3)*radius
+    if setback>=lp-TOL or radius>=out-TOL:
+        raise ValueError("Relief diameter too large for stepped flange corner.")
+    a=p+w*setback
+    f=a-u*radius
+    tangent=(p+f)*.5
+    bottom_p=p-w*radius
+    bottom_q=q-w*radius
+    right_q=q+u*radius
+    right_shoulder=shoulder+u*radius
+    sign=1 if _cross(u,w)>0 else -1
+    edges=[_arc(f,a,tangent,-sign),_arc(p,tangent,bottom_p,sign),
+           Part.makeLine(bottom_p,bottom_q),_arc(q,bottom_q,right_q,sign),
+           Part.makeLine(right_q,right_shoulder),Part.makeLine(right_shoulder,shoulder),
+           Part.makeLine(shoulder,q),Part.makeLine(q,p),Part.makeLine(p,a)]
+    wire=Part.Wire(edges)
+    if not wire.isClosed():raise ValueError("Stepped corner relief cutter is open.")
+    cutter=Part.Face(wire)
+    if not cutter.isValid() or cutter.Area<=TOL:
+        raise ValueError("Invalid stepped corner relief cutter.")
+    if abs(flat.common(cutter).Area-cutter.Area)>max(.001,cutter.Area*1e-5):
+        raise ValueError("Stepped corner relief intersects another cut or leaves the plate; reduce diameter.")
+    return cutter
+
+
 def _offset_corner(flat, center, directions, thickness):
     """Find the displaced reentrant perimeter corner at a bend intersection.
 
@@ -317,6 +393,28 @@ def add_reliefs(flat,bends,diameter,thickness=None,apply_relief=True):
     if apply_relief:
         eligible=[(i,p) for i,(p,_,excluded) in enumerate(endpoints)
                   if not any(excluded) and _near_outline(flat,p)]
+        # Recognize the covered, stepped corner before the ordinary close
+        # endpoint grouping: its right-hand side must remain a full D/2
+        # straight clearance, not turn back into a small relief hook.
+        pairs=[]
+        for i,p in eligible:
+            for j,q in eligible:
+                if i==j:continue
+                corner=_stepped_relief_corner(flat,p,endpoints[i][1],q,endpoints[j][1],thickness)
+                if corner is not None:pairs.append((i,j,corner))
+        for i,j,corner in pairs:
+            if i in grouped or j in grouped:continue
+            if sum(i in (a,b) or j in (a,b) for a,b,_ in pairs)!=1:
+                continue  # ambiguous chain: retain ordinary calculation
+            p,q=endpoints[i][0],endpoints[j][0]
+            cutter=_stepped_relief_cutter(flat,p,q,diameter/2,corner)
+            if any(k not in (i,j) and cutter.distToShape(Part.Vertex(point))[0]<TOL
+                   for k,(point,_,_) in enumerate(endpoints)):
+                continue  # do not consume another bend (including native relief)
+            cutters.append(cutter)
+            grouped.update((i,j))
+            count+=2
+        eligible=[(i,p) for i,p in eligible if i not in grouped]
         centers=[p for _,p in eligible]
         for group in _connected_relief_groups(flat,centers,diameter/2):
             cutters.append(_connected_relief_cutter(flat,[centers[i] for i in group],diameter/2))

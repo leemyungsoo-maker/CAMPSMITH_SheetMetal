@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.6**
+**Version 0.5.7**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -123,6 +123,11 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.7
+
+- Recognize a thickness-wide, thickness-high covered-flange step with two perpendicular bend ends. When relief is enabled, replace the small hook with three tangent R=D/2 arcs and a straight D/2 clearance along the full short vertical shoulder. The original square step is unchanged when relief is disabled.
+- Preserve automatic/manual diameter, bend endpoints prior to clipping, and existing regular and connected relief rules. Tested 1, 2 and 3 mm material, both reference skins, multiple diameters, sketches and DXF on FreeCAD 1.0 / SheetMetal 0.8.31.
 
 ## Changes in v0.5.6
 

@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal v0.2.4
+CAMPSMITH Sheet Metal v0.3.0
 
 This package contains an adapted derivative of FreeCAD SheetMetal
 SheetMetalNewUnfolder.py (SheetMetal v0.8.31),

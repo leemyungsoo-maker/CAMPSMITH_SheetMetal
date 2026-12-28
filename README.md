@@ -4,12 +4,13 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.2.4**
+**Version 0.3.0**
 
-CAMPSMITH Sheet Metal is an independent workbench for generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
+CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
 ## Features
 
+- **Sharp Fold:** folds a single uniform sheet along a straight sketch line with an exact zero inner radius and an outer radius equal to sheet thickness. The 3D feature remains linked to its source and bend sketch.
 - **Nominal Unfold:** generates linked 2D sketches of the cut profile, positive and negative bend lines, and bend angle labels. No additional 3D unfolded solid is created.
 - **Zero Bend Deduction (Inside):** uses nominal inside dimensions, without a K-factor input. For example, a U-shaped part with nominal inside dimensions of 100 + 10 + 10 mm develops to 120 mm.
 - **Automatic updates:** edits to the source model trigger regeneration on document recompute. Double-click the Nominal Unfold feature to adjust relief and label options.
@@ -43,7 +44,17 @@ This repository is independently distributed, not assumed to be listed in the of
 
 If replacing a manual installation, back up and remove the old workbench folder first; do not keep duplicate copies installed.
 
-## Usage
+## Sharp Fold
+
+1. Make a sheet-metal solid. Create a sketch with one non-construction straight line on a planar sheet face, extending across its full width.
+2. Select the face and Ctrl-select the sketch (either order).
+3. Click **Sharp Fold**. Enter Bend Angle (0.01–180° in the dialog), use Flip Direction to reverse the fold, and Flip Moving Side to swap the fixed and moving regions.
+4. Confirm to create a parametric solid feature. In a PartDesign Body it becomes the new Tip; otherwise it is a Part feature. Double-click the feature to edit its options. Unbend temporarily displays the unchanged input model.
+5. Select a face of the Sharp Fold result and use Nominal Unfold to make the 2D flat pattern.
+
+The radius is fixed at zero; no radius or K-factor input is needed. Position is fixed to Intersection of Planes: at zero nominal bend width all bend-line positions coincide. The source face and sketch links remain editable in the feature's Data properties. No existing SheetMetal commands or defaults are modified.
+
+## Nominal Unfold usage
 
 1. Select a planar face of the finished, single-solid sheet-metal model.
 2. Click **Nominal Unfold**.
@@ -65,6 +76,10 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 
 ## Limitations
 
+- Sharp Fold requires a single uniform-thickness sheet solid, one straight sketch line on a planar sheet face, and connected fixed and moving regions with uniform rectangular hinge cross-sections. It rejects collisions, partial folds and nonuniform or already bent cross-sections. The sketch must extend across the full fold.
+- A hole passing through the fold line can produce multiple bend segments. Although Sharp Fold can make some of these solids, Nominal Unfold may not be able to develop them; fully overlapping 180° legs also may not develop.
+- Sharp Fold uses a confirmation dialog rather than the original SheetMetal live task-panel preview. The sketch and source must share a Body or part/container.
+
 - Designed for single sheet-metal solids with uniform thickness, planar faces and cylindrical bends (and supported sharp zero-radius bends).
 - Only closed R0 Flat Hems with simple rectangular bend strips are supported. Where touching surfaces fuse, the feature may use the verified opposite sheet skin. Opposing or overlapping hems, obscured cutouts, and complex or trimmed hem bend strips can prevent a complete flat pattern.
 - Complex curved surfaces, closed bend loops, multiple solids and some special zero-radius topologies may be unsupported.
@@ -72,6 +87,11 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development engine.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.3.0
+
+- Added independent parametric Sharp Fold tool with zero inner bend radius, reversible fold/side, Unbend and editable angle. Added regression tests for solid geometry, linked Body, input sketch changes and save/reopen.
+- Nominal Unfold and DXF export remain unchanged.
 
 ## Changes in v0.2.4
 

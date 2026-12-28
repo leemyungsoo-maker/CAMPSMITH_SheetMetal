@@ -3,7 +3,7 @@ from pathlib import Path
 import FreeCADGui as Gui
 
 ICON = str(Path(__file__).resolve().parent / "icons" / "workbench.svg")
-COMMANDS = ["CSM_NominalUnfold", "CSM_ExportDXF"]
+COMMANDS = ["CSM_SharpFold", "CSM_NominalUnfold", "CSM_ExportDXF"]
 
 def register_workbench(base):
     if "CAMPSMITHSheetMetalWorkbench" in Gui.listWorkbenches():
@@ -15,7 +15,7 @@ def register_workbench(base):
         Icon = ICON
 
         def Initialize(self):
-            from . import commands
+            from . import commands, sharp_command
             self.appendToolbar("CAMPSMITH Sheet Metal", COMMANDS)
             self.appendMenu("CAMPSMITH Sheet Metal", COMMANDS)
 

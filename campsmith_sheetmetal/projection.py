@@ -51,7 +51,7 @@ def calculate(shape,face_number,relief_diameter=None,return_frame=False):
     result=flatten(shape,face_number,return_frame=return_frame)
     flat,bends,thickness=result[:3]
     if relief_diameter is not None:
-        flat,bends,n=add_reliefs(flat,bends,relief_diameter)
+        flat,bends,n=add_reliefs(flat,bends,relief_diameter,thickness)
     else:
         bends=clip_bend_lines(flat,bends);n=0
     return (flat,bends,thickness,n,result[3]) if return_frame else (flat,bends,thickness,n)

@@ -8,7 +8,7 @@ from FreeCAD import Vector as V
 from campsmith_sheetmetal.engine import flatten,flange_corner_contacts
 from campsmith_sheetmetal.folded_views import project_hlr
 from campsmith_sheetmetal.feature import create_feature
-from campsmith_sheetmetal.projection import export_group
+from campsmith_sheetmetal.projection import export_group,calculate
 
 TOL=1e-5
 def sector(t=2.,width=100.):
@@ -48,6 +48,33 @@ for i in roots:
     assert sorted(round(e.Length,5) for e in flat.Edges).count(100.)==2
     assert abs(flat.BoundBox.XLength-116)<TOL and abs(flat.BoundBox.YLength-116)<TOL
     assert all(abs(abs(b.angle)-90)<TOL for b in bends)
+    # Match the specified extended-corner shape: three arcs of R=D/2
+    # and a tangent segment parallel to one bend, offset by R.
+    for diameter in (1.,2.,3.,4.):
+        r=diameter/2
+        cut,rb,_,n=calculate(s,i,diameter)
+        assert n==4 and cut.isValid()
+        arcs=[e for e in cut.Edges if e.Curve.TypeId=='Part::GeomCircle']
+        assert len(arcs)==12 and all(abs(e.Curve.Radius-r)<TOL for e in arcs)
+        assert all(abs(b.line.Length-(100-2*r))<TOL for b in rb)
+        for x,y in ((8.,8.),(8.,108.),(108.,8.),(108.,108.)):
+            center=V(x,y,0)
+            a=next(e for e in arcs if (e.Curve.Center-center).Length<TOL)
+            assert abs(a.Length-4*math.pi*r/3)<TOL
+        segments=[e for e in cut.Edges if e.Curve.TypeId=='Part::GeomLine'
+                  and abs(e.Length-(2-r))<TOL] if r<2 else []
+        if r<2:
+            assert len(segments)==4
+            for e in segments:
+                # For this tray, the completed relief follows a horizontal
+                # or vertical bend line exactly one radius away.
+                m=e.CenterOfMass
+                if e.BoundBox.XLength>TOL:
+                    assert abs(min(abs(m.y-8),abs(m.y-108))-r)<TOL
+                else:
+                    assert abs(min(abs(m.x-8),abs(m.x-108))-r)<TOL
+        # No relief is added or edge altered when the option is disabled.
+        assert abs(cut.Area)<expected and cut.Area>expected-100.
 # The recognition scales with sheet thickness, rather than hard-coding 2 mm.
 for thickness in (1.5,3.):
     test=tray(thickness,thickness,60.,5.)
@@ -82,6 +109,13 @@ with TemporaryDirectory() as tmp:
         assert u.UpdateStatus=='Up to date',u.UpdateStatus
         assert u.ViewSketch.GeometryCount and u.HiddenViewSketch.GeometryCount
         path=Path(tmp)/('view'+str(i)+'.dxf')
+        export_group(u,str(path))
+        assert path.stat().st_size>1000
+        u.ApplyRelief=True
+        u.ReliefDiameter=2.
+        doc.recompute()
+        assert u.UpdateStatus=='Up to date' and u.ReliefCount==4
+        assert sum(isinstance(g,Part.ArcOfCircle) for g in u.CutSketch.Geometry)==12,(u.CutSketch.GeometryCount,[type(g).__name__ for g in u.CutSketch.Geometry])
         export_group(u,str(path))
         assert path.stat().st_size>1000
     App.closeDocument(doc.Name)

@@ -574,6 +574,12 @@ class BendInfo:
     def getLineLength(self) -> float:
         return self.line.Length
 
+HEM_ANGLE_TOL = 1e-6  # radians; accommodates CAD roundoff at exactly 180 degrees
+
+def _is_half_turn(theta):
+    return abs(theta - pi) <= HEM_ANGLE_TOL
+
+
 class NominalInsideBendAllowanceCalculator:
     """Geometric development using the theoretical inside sharp corner.
 
@@ -583,14 +589,18 @@ class NominalInsideBendAllowanceCalculator:
     """
 
     def get_bend_allowance(self, bend_direction, radius, thickness, bend_angle):
-        if not 0.0 < bend_angle < pi - eps_angular:
-            raise ValueError(
-                "Zero bend deduction (inside) requires a bend angle "
-                "strictly between 0 and 180 degrees; use standard "
-                "K-factor unfolding for hems and rolled bends."
-            )
         # UP traverses the inside cylinder; DOWN the outside cylinder.
         inner_radius = radius - thickness if bend_direction == BendDirection.DOWN else radius
+        if _is_half_turn(bend_angle):
+            # A closed flat hem has no inside cylinder or inside virtual
+            # sharp. Its nominal length is the sum of the two straight legs.
+            if bend_direction == BendDirection.DOWN and abs(inner_radius) <= tol:
+                return 0.0
+            raise ValueError("Only zero-inner-radius Flat Hems (180 degrees) "
+                             "are supported; open and rounded hems are not supported.")
+        if not 0.0 < bend_angle < pi - eps_angular:
+            raise ValueError("Nominal Unfold supports bends below 180 degrees "
+                             "and R0 Flat Hems only; rolled/teardrop hems are not supported.")
         if inner_radius < -tol:
             raise ValueError(
                 "Zero bend deduction (inside): inferred inner radius is negative."
@@ -863,7 +873,7 @@ def _outer_bend_faces(faces, graph):
         if f.Surface.TypeId != "Part::GeomCylinder":
             continue
         theta = _bend_theta(f)
-        if not eps_angular < theta < pi - eps_angular:
+        if not (eps_angular < theta < pi - eps_angular or _is_half_turn(theta)):
             continue
         try:
             if BendDirection.from_face(f) != BendDirection.DOWN:
@@ -871,8 +881,15 @@ def _outer_bend_faces(faces, graph):
         except RuntimeError:
             continue
         planar = [j for j in graph[i] if faces[j].Surface.TypeId == "Part::GeomPlane"]
-        if any(not _parallel(faces[a].normalAt(0,0), faces[b].normalAt(0,0))
-               for a,b in combinations(planar,2)):
+        if _is_half_turn(theta):
+            # The outer cylinder of a flat/open hem joins two planes with
+            # opposite outward normals (not two non-parallel flange faces).
+            if any(faces[a].normalAt(0,0).normalize().dot(
+                   faces[b].normalAt(0,0).normalize()) < -1 + 1e-7
+                   for a,b in combinations(planar,2)):
+                out[i] = planar
+        elif any(not _parallel(faces[a].normalAt(0,0), faces[b].normalAt(0,0))
+                 for a,b in combinations(planar,2)):
             out[i] = planar
     return out
 
@@ -900,6 +917,13 @@ def _cut_wall_on_skin(shape, faces, index, cylinder_index, skin, thickness):
                 caps.add(index[face.hashCode()])
     return any(a in skin and _opposite_planes(faces[a],faces[b],thickness)
                for a in caps for b in caps if a!=b)
+
+
+class IncompleteDevelopmentError(ValueError):
+    def __init__(self, missing):
+        self.missing = set(missing)
+        super().__init__("Incomplete sheet development: %d bend(s) could not be followed. "
+                         "No partial pattern was created." % len(missing))
 
 
 def development_graph(shape, root, thickness):
@@ -982,8 +1006,7 @@ def development_graph(shape, root, thickness):
     missing={i for i in set(outer)-matched
              if not _cut_wall_on_skin(shape,faces,index,i,connected,thickness)}
     if missing:
-        raise ValueError("Incomplete sheet development: %d bend(s) could not be followed. "
-                         "No partial pattern was created." % len(missing))
+        raise IncompleteDevelopmentError(missing)
     return connected,sharp
 
 
@@ -1022,9 +1045,15 @@ def unroll_cylinder(face, refpos, calculator, thickness, seams):
         if (len(face.Edges)-len(boundary) != 2 or len(boundary) != 2 or width <= tol
             or any(e.Curve.TypeId != "Part::GeomCircle" or not _parallel(e.Curve.Axis, face.Surface.Axis)
                    or abs(e.Length-radius*theta)>eps for e in boundary)):
+            if _is_half_turn(theta):
+                raise ValueError("Flat Hem requires a simple rectangular bend strip; "
+                                 "trimmed or perforated hem bends are not supported.")
             raise ValueError("Zero-radius bend is not a simple rectangular strip. Use a positive radius.")
+        # Ordinary bends retain the existing signed included-angle label.
+        # A flat hem is explicitly marked -180°, not a signless 0°.
+        angle = -180.0 if _is_half_turn(theta) else -(180.0-degrees(theta))
         return [], BendInfo(Part.makeLine(Vector(width,0,0),Vector(0,0,0)),
-                            -(180.0-degrees(theta)), radius)
+                            angle, radius)
     def project(point):
         u,v = face.Surface.parameter(point)
         u = min((u-2*pi,u,u+2*pi), key=lambda a: abs(a-min(max(a,umin),umax)))
@@ -1048,11 +1077,37 @@ def unroll_cylinder(face, refpos, calculator, thickness, seams):
     return flattened,BendInfo(line,angle,radius)
 
 
-def unfold_skin(shape, root, calculator):
+def _flat_hem_faces(shape, thickness, root):
+    if thickness <= tol:
+        return set()
+    faces = shape.Faces
+    index = {f.hashCode(): i for i, f in enumerate(faces)}
+    graph = _tangent_graph(shape)
+    skin = _connected_graph(graph, root)
+    return {i for i in _outer_bend_faces(faces, graph)
+            if _is_half_turn(_bend_theta(faces[i]))
+            and abs(faces[i].Surface.Radius - thickness) <= tol
+            and not _cut_wall_on_skin(shape, faces, index, i, skin, thickness)}
+
+
+def _development_thickness(shape, root):
+    thickness = EstimateThickness.using_best_method(shape, root)
+    # Opposite broad faces in the overlapping part of a closed hem can be
+    # 2*t apart. A matching normal thickness edge plus an R=t semicircular
+    # exterior bend is stronger evidence for the single sheet thickness.
+    normal_edge_t = EstimateThickness.from_normal_edges(shape, root)
+    if (normal_edge_t > tol and abs(normal_edge_t - thickness) > tol
+            and _flat_hem_faces(shape, normal_edge_t, root)):
+        return normal_edge_t
+    return thickness
+
+
+def unfold_skin(shape, root, calculator, thickness=None):
     """Develop the selected skin and collect cut edges and signed bend lines."""
     faces=shape.Faces
     edges=shape.Edges
-    thickness=EstimateThickness.using_best_method(shape,root)
+    if thickness is None:
+        thickness = _development_thickness(shape, root)
     graph,sharp=development_graph(shape,root,thickness)
     if sum(len(x) for x in graph.values())//2 != len(graph)-1:
         raise ValueError("Closed/cyclic sheet skin: create a seam or use a simpler model.")
@@ -1130,7 +1185,38 @@ def flatten(shape, face_number):
     chosen=faces[chosen_index]
     # The selected skin is now continuous across both rounded and verified
     # sharp inside joints, even with alternating bend directions.
-    lines,bends,thickness,graph=unfold_skin(shape,chosen_index,NominalInsideBendAllowanceCalculator())
+    calculator = NominalInsideBendAllowanceCalculator()
+    thickness = _development_thickness(shape, chosen_index)
+    try:
+        lines,bends,thickness,graph = unfold_skin(shape, chosen_index, calculator, thickness)
+    except IncompleteDevelopmentError as error:
+        # When the folded legs touch, their hidden inner skins are fused.
+        # A visible inner base face need not have the same area as its intact
+        # opposite skin. Try only a geometrically matching opposite plane,
+        # and accept it only if the *entire* sheet can be developed.
+        if not (error.missing & _flat_hem_faces(shape, thickness, chosen_index)):
+            raise
+        normal = chosen.normalAt(0,0).normalize()
+        candidates = []
+        for i, other in enumerate(faces):
+            if i == chosen_index or other.Surface.TypeId != "Part::GeomPlane":
+                continue
+            if not _opposite_planes(chosen, other, thickness):
+                continue
+            try:
+                if chosen.common(other.translated(normal * thickness)).Area >= .95 * chosen.Area:
+                    candidates.append((i, other))
+            except Exception:
+                continue
+        if len(candidates) != 1:
+            raise ValueError("Flat Hem: no unique matching continuous outside sheet face. "
+                             "Select an outside face; opposing or overlapping hems may "
+                             "require a different development method.") from error
+        i, other = candidates[0]
+        lines,bends,thickness,graph = unfold_skin(shape, i, calculator, thickness)
+        if not any(abs(b.angle) == 180.0 for b in bends):
+            raise error
+        lines,bends = rebase_nominal_inside_outline(lines,bends,chosen,other,thickness)
     normal=chosen.normalAt(0,0).normalize()
     origin=chosen.valueAt(0,0)
     xaxis=chosen.valueAt(1,0)-origin

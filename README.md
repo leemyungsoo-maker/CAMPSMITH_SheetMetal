@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.2.3**
+**Version 0.2.4**
 
 CAMPSMITH Sheet Metal is an independent workbench for generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -13,6 +13,7 @@ CAMPSMITH Sheet Metal is an independent workbench for generating nominal 2D flat
 - **Nominal Unfold:** generates linked 2D sketches of the cut profile, positive and negative bend lines, and bend angle labels. No additional 3D unfolded solid is created.
 - **Zero Bend Deduction (Inside):** uses nominal inside dimensions, without a K-factor input. For example, a U-shaped part with nominal inside dimensions of 100 + 10 + 10 mm develops to 120 mm.
 - **Automatic updates:** edits to the source model trigger regeneration on document recompute. Double-click the Nominal Unfold feature to adjust relief and label options.
+- **Flat Hem:** supports closed 180° hems with zero inner radius. Nominal development is the sum of the two straight-leg lengths; hem labels are signed +180° / -180°. Open, teardrop and rolled hems are not supported.
 - **Optional tangent relief:** three tangent circular arcs at eligible inside corners and straight-edge bend ends, with user-defined diameter. A diameter of 2 mm gives three R1 mm arcs.
 - **Export DXF:** R2000, millimetres, 1:1 scale, with structured layers, signed bend lines and editable angle text.
 - Supports selection of either an inside or outside planar reference face, including supported zero-inner-radius (R0) bends. The chosen face determines bend direction.
@@ -65,11 +66,16 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 ## Limitations
 
 - Designed for single sheet-metal solids with uniform thickness, planar faces and cylindrical bends (and supported sharp zero-radius bends).
-- Hem bends at 180°, complex curved surfaces, closed bend loops, multiple solids and some special zero-radius topologies may be unsupported.
+- Only closed R0 Flat Hems with simple rectangular bend strips are supported. Where touching surfaces fuse, the feature may use the verified opposite sheet skin. Opposing or overlapping hems, obscured cutouts, and complex or trimmed hem bend strips can prevent a complete flat pattern.
+- Complex curved surfaces, closed bend loops, multiple solids and some special zero-radius topologies may be unsupported.
 - Automatic relief depends on the geometry. Short edges, existing reliefs, curved cut boundaries or large diameters may prevent relief construction.
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development engine.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.2.4
+
+- Added geometric development of closed R0 Flat Hems, including signed bend labels, reliefs and DXF output. Ordinary bend calculations and DXF layers are unchanged.
 
 ## Support and license
 

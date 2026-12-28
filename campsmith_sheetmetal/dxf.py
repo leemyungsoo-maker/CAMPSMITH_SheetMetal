@@ -58,22 +58,23 @@ class Writer:
             self.pairs.extend([str(code),str(value)])
     def new_handle(self):
         h=format(self.handle,'X');self.handle+=1;return h
-    def entity(self,name,layer,kind='CONTINUOUS'):
+    def entity(self,name,layer,kind='CONTINUOUS',color=None):
         self.put(0,name,5,self.new_handle(),330,self.owner,100,'AcDbEntity',8,layer,6,kind)
-    def line(self,a,b,layer,kind='CONTINUOUS'):
-        self.entity('LINE',layer,kind)
+        if color is not None:self.put(62,color)
+    def line(self,a,b,layer,kind='CONTINUOUS',color=None):
+        self.entity('LINE',layer,kind,color)
         self.put(100,'AcDbLine',10,float(a.x),20,float(a.y),30,0.,11,float(b.x),21,float(b.y),31,0.)
-    def circle_or_arc(self,e,layer):
+    def circle_or_arc(self,e,layer,kind='CONTINUOUS',color=None):
         center=e.Curve.Center;r=float(e.Curve.Radius)
         if abs(e.Length-2*math.pi*r)<1e-6:
-            self.entity('CIRCLE',layer)
+            self.entity('CIRCLE',layer,kind,color)
             self.put(100,'AcDbCircle',10,float(center.x),20,float(center.y),30,0.,40,r)
             return
         a=_angle(e.valueAt(e.FirstParameter),center)
         b=_angle(e.valueAt(e.LastParameter),center)
         m=_angle(e.valueAt((e.FirstParameter+e.LastParameter)/2),center)
         if (m-a)%360. > (b-a)%360.+1e-7:a,b=b,a
-        self.entity('ARC',layer)
+        self.entity('ARC',layer,kind,color)
         self.put(100,'AcDbCircle',10,float(center.x),20,float(center.y),30,0.,40,r,
                  100,'AcDbArc',50,a,51,b)
     def text(self,a,b,angle,height):
@@ -88,16 +89,19 @@ class Writer:
         t[self.entity_index:self.entity_index]=self.pairs
         Path(path).write_bytes(('\r\n'.join(t)+'\r\n').encode('ascii'))
 
-def write_dxf(path, cut_edges, bends, label_height):
+def write_dxf(path, cut_edges, bends, label_height, view_edges=(), hidden_edges=()):
     """bends: iterable of (start point, end point, signed bend angle)."""
     w=Writer()
-    for e in cut_edges:
-        if e.Curve.TypeId=='Part::GeomLine':
-            w.line(e.valueAt(e.FirstParameter),e.valueAt(e.LastParameter),CUT)
-        elif e.Curve.TypeId=='Part::GeomCircle':
-            w.circle_or_arc(e,CUT)
-        else:
-            raise ValueError("Unsupported cut sketch geometry: "+e.Curve.TypeId)
+    for edges,kind,color in ((cut_edges,'CONTINUOUS',None),(view_edges,'CONTINUOUS',None),(hidden_edges,'HIDDEN2',2)):
+        for e in edges:
+            if abs(e.BoundBox.ZMin)>1e-5 or abs(e.BoundBox.ZMax)>1e-5:
+                raise ValueError("Output sketches must remain in the XY plane.")
+            if e.Curve.TypeId=='Part::GeomLine':
+                w.line(e.valueAt(e.FirstParameter),e.valueAt(e.LastParameter),CUT,kind,color)
+            elif e.Curve.TypeId=='Part::GeomCircle':
+                w.circle_or_arc(e,CUT,kind,color)
+            else:
+                raise ValueError("Unsupported cut sketch geometry: "+e.Curve.TypeId)
     for a,b,angle in bends:
         w.line(a,b,BEND,'CONTINUOUS' if angle>=0 else 'HIDDEN2')
         w.text(a,b,angle,label_height)

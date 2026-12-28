@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal v0.3.1
+CAMPSMITH Sheet Metal v0.3.2
 
 This package contains an adapted derivative of FreeCAD SheetMetal
 SheetMetalNewUnfolder.py (SheetMetal v0.8.31),
@@ -20,3 +20,8 @@ model, not a material-calibrated fabrication flat pattern.
 
 The empty DXF R2000 drawing template was generated using ezdxf 1.4.5.
 The workbench does not require ezdxf at runtime.
+
+Sharp Fold icon: adapted by recoloring the FreeCAD SheetMetal icon
+Resources/icons/SheetMetal_AddFoldWall.svg (blob aa4e02c7253776876416000f44e4004e00404a1c9).
+Upstream: https://github.com/shaise/FreeCAD_SheetMetal
+Original SVG creator metadata ([maxwxyz], FreeCAD LGPL2+) is retained.

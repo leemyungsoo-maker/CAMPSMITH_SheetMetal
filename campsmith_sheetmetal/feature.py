@@ -9,10 +9,14 @@ SKETCH_SPECS=(
     ('BendDownSketch','CSMBendDown','Bend (-)',(0.,.8,.2)),
     ('LabelSketch','CSMBendLabels','Bend Angles',(0.,.8,.2)),
 )
+VIEW_SPECS=(
+    ('ViewSketch','CSMFoldedViews','Folded Views',(0.,0.,0.)),
+    ('HiddenViewSketch','CSMHiddenViews','Hidden Lines',(0.85,.65,0.)),
+)
 
 def pattern_children(obj):
     if 'ReferenceFace' in obj.PropertiesList:
-        return [s for name,*_ in SKETCH_SPECS if (s:=getattr(obj,name,None)) is not None]
+        return [s for name,*_ in SKETCH_SPECS+VIEW_SPECS if (s:=getattr(obj,name,None)) is not None]
     # v0.1.x snapshot groups remain exportable.
     return list(getattr(obj,'Group',[]))
 
@@ -71,12 +75,12 @@ def follow_body_tip(source,face_name,index):
         pass
     return source,face_name
 
-def validate_options(source,index,apply_relief,diameter,height):
+def validate_options(source,index,apply_relief,diameter,height,return_frame=False):
     if not math.isfinite(height) or height<=0:
         raise ValueError("Bend label height must be positive.")
     if apply_relief and (not math.isfinite(diameter) or diameter<=0):
         raise ValueError("Relief diameter must be positive.")
-    return calculate(source.Shape,index,diameter if apply_relief else None)
+    return calculate(source.Shape,index,diameter if apply_relief else None,return_frame=return_frame)
 
 def _replace_geometry(sketch,geometry):
     # Keep each output's object identity. Constraints or hand edits are
@@ -88,8 +92,41 @@ def _replace_geometry(sketch,geometry):
     if geometry:
         sketch.addGeometry(geometry,False)
 
+def _style_output(sketch,name,color):
+    apply_sketch_display_defaults(sketch,name in ('CutSketch','ViewSketch'))
+    if App.GuiUp:
+        sketch.ViewObject.LineColor=color
+        sketch.ViewObject.PointColor=color
+        sketch.ViewObject.LineWidth=2.
+        if name in ('BendDownSketch','HiddenViewSketch') and 'DrawStyle' in sketch.ViewObject.PropertiesList:
+            try:sketch.ViewObject.DrawStyle='Dashed'
+            except Exception:pass
+
+
+def _create_output(obj,spec):
+    name,internal,label,color=spec
+    sketch=obj.Document.addObject('Sketcher::SketchObject',internal)
+    sketch.Label=label
+    _property(sketch,'App::PropertyLink','CSMOwner',obj,'CAMPSMITH','Parametric unfold feature',2)
+    _property(obj,'App::PropertyLinkHidden',name,sketch,'Result','Generated sketch',2)
+    _style_output(sketch,name,color)
+    return sketch
+
+
+def ensure_view_options(obj,enabled=False,spacing=20.):
+    """Create stable output slots outside execute, including on editing an
+    older saved feature. Never create document objects during recompute."""
+    if not math.isfinite(spacing) or spacing<=0:
+        raise ValueError("View spacing must be positive.")
+    _property(obj,'App::PropertyBool','GenerateFoldedViews',bool(enabled),'Options','Generate four orthographic views of the folded source')
+    _property(obj,'App::PropertyLength','ViewSpacing',spacing,'Options','Gap from flat pattern to folded views')
+    for spec in VIEW_SPECS:
+        if getattr(obj,spec[0],None) is None:
+            _create_output(obj,spec)
+
+
 class NominalUnfoldFeature:
-    """App::FeaturePython: Source -> feature -> four regular sketches.
+    """App::FeaturePython: Source -> feature -> linked 2D sketches.
     Hidden output links avoid circular recompute dependencies; each sketch
     has a read-only, ordinary owner link to order its recompute after ours.
     """
@@ -100,15 +137,31 @@ class NominalUnfoldFeature:
         try:
             source,index=resolve_reference(obj)
             height=float(obj.LabelHeight.Value)
-            flat,bends,thickness,n=validate_options(
-                source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height)
+            enabled=bool(getattr(obj,'GenerateFoldedViews',False))
+            result=validate_options(source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height,return_frame=enabled)
+            flat,bends,thickness,n=result[:4]
             cut,up,down,labels,up_angles,down_angles=projection_geometry(flat,bends,height)
+            visible,hidden=[],[]
+            if enabled:
+                from .folded_views import folded_view_geometry
+                visible,hidden=folded_view_geometry(source.Shape,flat,result[4],float(obj.ViewSpacing.Value))
             for (name,*_),geometries in zip(SKETCH_SPECS,(cut,up,down,labels)):
                 sketch=getattr(obj,name,None)
                 if sketch is None:
                     raise ValueError("Generated sketch is missing. Recreate the Nominal Unfold feature.")
                 apply_sketch_display_defaults(sketch,name=='CutSketch')
                 _replace_geometry(sketch,geometries)
+            for (name,_,_,color),geometries in zip(VIEW_SPECS,(visible,hidden)):
+                sketch=getattr(obj,name,None)
+                if sketch is None:
+                    if enabled:raise ValueError("Folded-view sketch is missing. Edit Nominal Unfold to restore it.")
+                    continue
+                _style_output(sketch,name,color)
+                _replace_geometry(sketch,geometries)
+                if App.GuiUp:
+                    sketch.ViewObject.Visibility=bool(enabled and obj.ViewObject.Visibility)
+                    if 'ShowInTree' in sketch.ViewObject.PropertiesList:
+                        sketch.ViewObject.ShowInTree=enabled
             obj.SheetThickness=thickness
             obj.ReliefCount=n
             obj.UpAngles=up_angles
@@ -131,10 +184,10 @@ class NominalUnfoldFeature:
         # Upgrade generated sketches of existing v0.2.x features.
         def apply_defaults():
             try:
-                for name,*_ in SKETCH_SPECS:
+                for name,_,_,color in SKETCH_SPECS+VIEW_SPECS:
                     sketch=getattr(obj,name,None)
                     if sketch is not None:
-                        apply_sketch_display_defaults(sketch,name=='CutSketch')
+                        _style_output(sketch,name,color)
             except (ReferenceError,RuntimeError):
                 # A queued callback can outlive a document closed by the user.
                 pass
@@ -158,7 +211,7 @@ class NominalUnfoldFeature:
         pass
 
 
-def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.):
+def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.,generate_views=False,view_spacing=20.):
     obj=doc.addObject('App::FeaturePython','CSMNominalUnfold')
     obj.Label=source.Label+' - Nominal Unfold'
     _property(obj,'App::PropertyBool','CSMFlatPattern',True,'CAMPSMITH','Recognize nominal unfold',2)
@@ -171,21 +224,10 @@ def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_hei
     _property(obj,'App::PropertyString','UpdateStatus','Not computed','Result','Recompute status',1)
     _property(obj,'App::PropertyFloatList','UpAngles',[],'Result','Angles ordered by positive bend sketch',2)
     _property(obj,'App::PropertyFloatList','DownAngles',[],'Result','Angles ordered by negative bend sketch',2)
-    # All four sketch objects exist permanently; a direction with zero bends
-    # has an empty sketch so later topology changes need not create objects.
-    for name,internal,label,color in SKETCH_SPECS:
-        sk=doc.addObject('Sketcher::SketchObject',internal)
-        sk.Label=label
-        apply_sketch_display_defaults(sk,name=='CutSketch')
-        _property(sk,'App::PropertyLink','CSMOwner',obj,'CAMPSMITH','Parametric unfold feature',2)
-        _property(obj,'App::PropertyLinkHidden',name,sk,'Result','Generated sketch',2)
-        if App.GuiUp:
-            sk.ViewObject.LineColor=color
-            sk.ViewObject.PointColor=color
-            sk.ViewObject.LineWidth=2.
-            if name=='BendDownSketch' and 'DrawStyle' in sk.ViewObject.PropertiesList:
-                try:sk.ViewObject.DrawStyle='Dashed'
-                except Exception:pass
+    # Permanent output identities allow option toggling without changing links.
+    for spec in SKETCH_SPECS:
+        _create_output(obj,spec)
+    ensure_view_options(obj,generate_views,view_spacing)
     NominalUnfoldFeature(obj)
     if App.GuiUp:
         from .feature_view import NominalUnfoldViewProvider

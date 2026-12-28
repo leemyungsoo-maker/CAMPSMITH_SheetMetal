@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.3.1**
+**Version 0.3.2**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -16,6 +16,7 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 - **Automatic updates:** edits to the source model trigger regeneration on document recompute. Double-click the Nominal Unfold feature to adjust relief and label options.
 - **Flat Hem:** supports closed 180° hems with zero inner radius. Nominal development is the sum of the two straight-leg lengths; hem labels are signed +180° / -180°. Open, teardrop and rolled hems are not supported.
 - **Optional tangent relief:** three tangent circular arcs at eligible inside corners and straight-edge bend ends, with user-defined diameter. A diameter of 2 mm gives three R1 mm arcs.
+- **Optional folded views:** four 1:1 orthographic projections of the original folded solid, aligned around the selected-reference-face flat pattern; sharp and silhouette edges plus hidden lines, without tangent seams. Default on for new commands.
 - **Export DXF:** R2000, millimetres, 1:1 scale, with structured layers, signed bend lines and editable angle text.
 - Supports selection of either an inside or outside planar reference face, including supported zero-inner-radius (R0) bends. The chosen face determines bend direction.
 
@@ -58,8 +59,8 @@ The radius is fixed at zero; no radius or K-factor input is needed. Position is 
 
 1. Select a planar face of the finished, single-solid sheet-metal model.
 2. Click **Nominal Unfold**.
-3. Enable **Apply corner and bend-end relief** if required. Set the relief diameter and bend label height, then confirm.
-4. The resulting Nominal Unfold feature contains four 2D sketches: Cut, Bend (+), Bend (-), and Bend Angles. The Cut sketch is black in FreeCAD and all generated sketches have MakeInternals disabled.
+3. Enable **Apply corner and bend-end relief** if required. Set the relief diameter and bend label height. **Generate folded views** is checked by default; set View spacing (default 20 mm), or uncheck it for a cutting-only flat pattern. Then confirm.
+4. The resulting Nominal Unfold feature contains Cut, Bend (+), Bend (-), and Bend Angles. With folded views enabled, Folded Views and Hidden Lines contain the surrounding orthographic views. The Cut sketch is black in FreeCAD and all generated sketches have MakeInternals disabled. Existing features retain the flat-only setting until edited.
 5. To edit the options, double-click Nominal Unfold in the tree. The original model is hidden but retained. Recompute updates the linked sketches when the source changes.
 6. Select the feature or one of its child sketches and click **Export DXF**.
 
@@ -67,10 +68,13 @@ The radius is fixed at zero; no radius or K-factor input is needed. Position is 
 
 | Layer | ACI colour | Linetype / entity |
 | --- | --- | --- |
-| Cut | 7 (white/black depending on background) | CONTINUOUS |
+| Cut | 7 (white/black depending on background) | CONTINUOUS — flat cut and folded visible edges |
+| Cut | 2 (yellow, per-entity override) | HIDDEN2 — folded hidden edges |
 | Bend | 3 (green) | CONTINUOUS — positive angle |
 | Bend | 3 (green) | HIDDEN2 — negative angle |
 | Bend | 3 (green) | TEXT — editable bend-angle labels |
+
+> **Cutting-only export:** folded views deliberately use the same Cut layer as the flat profile. Disable Generate folded views before exporting for a laser/CAM machine.
 
 The FreeCAD display colour of the Cut sketch is black; the exported DXF retains ACI 7. See [sample DXF](Examples/Sample_TangentRelief.dxf) for a demonstration of the tangent relief and line types.
 
@@ -84,9 +88,15 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Only closed R0 Flat Hems with simple rectangular bend strips are supported. Where touching surfaces fuse, the feature may use the verified opposite sheet skin. Opposing or overlapping hems, obscured cutouts, and complex or trimmed hem bend strips can prevent a complete flat pattern.
 - Complex curved surfaces, closed bend loops, multiple solids and some special zero-radius topologies may be unsupported.
 - Automatic relief depends on the geometry. Short edges, existing reliefs, curved cut boundaries or large diameters may prevent relief construction.
-- Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development engine.
+- Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.3.2
+
+- Optional four-direction folded views, aligned to the selected reference face, with adjustable spacing and automatic model updates.
+- Suppress tangent seams while retaining silhouettes and actual hidden edges. Hidden DXF edges are ACI 2 / HIDDEN2 on Cut.
+- Recolored the upstream Fold a Wall icon for Sharp Fold.
 
 ## Changes in v0.3.1
 

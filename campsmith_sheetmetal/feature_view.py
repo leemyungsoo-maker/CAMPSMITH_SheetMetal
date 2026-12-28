@@ -36,8 +36,11 @@ class NominalUnfoldViewProvider:
     def onChanged(self,view,prop):
         if prop=='Visibility':
             for sketch in self.claimChildren():
-                if sketch.ViewObject.Visibility!=view.Visibility:
-                    sketch.ViewObject.Visibility=view.Visibility
+                obj=view.Object
+                is_view=sketch in (getattr(obj,'ViewSketch',None),getattr(obj,'HiddenViewSketch',None))
+                visible=bool(view.Visibility and (not is_view or getattr(obj,'GenerateFoldedViews',False)))
+                if sketch.ViewObject.Visibility!=visible:
+                    sketch.ViewObject.Visibility=visible
 
     def doubleClicked(self,view):
         from .commands import edit_feature

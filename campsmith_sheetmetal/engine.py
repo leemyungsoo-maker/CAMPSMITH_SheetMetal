@@ -1175,7 +1175,7 @@ def make_planar_face(edges):
     return face
 
 
-def flatten(shape, face_number):
+def flatten(shape, face_number, return_frame=False):
     if len(shape.Solids)!=1 or not shape.isValid():
         raise ValueError("Select a planar face of one valid sheet-metal solid.")
     faces=shape.Faces
@@ -1231,4 +1231,8 @@ def flatten(shape, face_number):
     flat=make_planar_face(transformed)
     for bend in bends:
         bend.line=bend.line.transformed(align).translated(shift)
+    if return_frame:
+        # Exactly the same rigid frame as the developed outline, including
+        # its translation to the XY origin. Orthographic views share it.
+        return flat,bends,thickness,Placement(shift,Rotation()).toMatrix()*align
     return flat,bends,thickness

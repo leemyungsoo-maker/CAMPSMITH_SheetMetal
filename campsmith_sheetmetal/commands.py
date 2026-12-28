@@ -9,7 +9,7 @@ except ImportError:
     from PySide import QtGui as QtWidgets
 
 from .projection import export_group
-from .feature import create_feature,follow_body_tip,resolve_reference,validate_options,pattern_children,_face_at
+from .feature import create_feature,follow_body_tip,resolve_reference,validate_options,pattern_children,_face_at,ensure_view_options
 ICONS=Path(__file__).resolve().parent/'icons'
 
 def _message(title,error):
@@ -32,7 +32,7 @@ def _selection():
     return obj,names[0],i
 
 class NominalOptions(QtWidgets.QDialog):
-    def __init__(self,parent=None,apply_relief=False,diameter=2.,height=2.):
+    def __init__(self,parent=None,apply_relief=False,diameter=2.,height=2.,generate_views=True,spacing=20.):
         super().__init__(parent)
         self.setWindowTitle("Nominal Unfold")
         self.setMinimumWidth(330)
@@ -57,6 +57,17 @@ class NominalOptions(QtWidgets.QDialog):
         self.height.setValue(height)
         self.height.setSuffix(" mm")
         form.addRow("Bend label height",self.height)
+        self.views=QtWidgets.QCheckBox("Generate folded views")
+        self.views.setChecked(generate_views)
+        form.addRow(self.views)
+        self.spacing=QtWidgets.QDoubleSpinBox()
+        self.spacing.setRange(.1,10000.)
+        self.spacing.setDecimals(2)
+        self.spacing.setValue(spacing)
+        self.spacing.setSuffix(" mm")
+        self.spacing.setEnabled(generate_views)
+        self.views.toggled.connect(self.spacing.setEnabled)
+        form.addRow("View spacing",self.spacing)
         layout.addLayout(form)
         # Explicit description of the geometric, non-calibrated development.
         note=QtWidgets.QLabel("Nominal inside dimensions. Linked 2D sketches update automatically. Manual sketch edits are replaced on update.")
@@ -91,7 +102,7 @@ class NominalUnfoldCommand:
             index=_face_at(source,face_name)
             validate_options(source,index,apply_relief,diameter,height)
             doc.openTransaction("CAMPSMITH Nominal Unfold");begun=True
-            group=create_feature(doc,source,face_name,apply_relief,diameter,height)
+            group=create_feature(doc,source,face_name,apply_relief,diameter,height,options.views.isChecked(),options.spacing.value())
             doc.commitTransaction();begun=False
             # Hide the 3D source for clear drawing view, never delete it.
             source.ViewObject.Visibility=False
@@ -107,7 +118,9 @@ class NominalUnfoldCommand:
 def edit_feature(obj):
     """Used by the view provider on double click, with current option values."""
     options=NominalOptions(Gui.getMainWindow(),bool(obj.ApplyRelief),
-                           float(obj.ReliefDiameter.Value),float(obj.LabelHeight.Value))
+                           float(obj.ReliefDiameter.Value),float(obj.LabelHeight.Value),
+                           bool(getattr(obj,'GenerateFoldedViews',False)),
+                           float(getattr(obj,'ViewSpacing',20.)))
     result=options.exec() if hasattr(options,'exec') else options.exec_()
     if result!=QtWidgets.QDialog.Accepted:return
     diameter=options.diameter.value()
@@ -123,6 +136,7 @@ def edit_feature(obj):
         obj.ApplyRelief=apply_relief
         obj.ReliefDiameter=diameter
         obj.LabelHeight=height
+        ensure_view_options(obj,options.views.isChecked(),options.spacing.value())
         obj.touch()
         doc.recompute()
         if obj.UpdateStatus!='Up to date':
@@ -151,7 +165,7 @@ def _find_pattern():
 class ExportDXFCommand:
     def GetResources(self):
         return {"Pixmap":str(ICONS/'export-dxf.svg'),"MenuText":"Export DXF",
-                "ToolTip":"Export selected CAMPSMITH Nominal Unfold feature. Cut: ACI 7; Bend: ACI 3, signed linetypes and editable angle text."}
+                "ToolTip":"Export selected CAMPSMITH Nominal Unfold feature. Cut: ACI 7; Bend: ACI 3. Folded views, if enabled, also use Cut; hidden edges use ACI 2/HIDDEN2."}
     def IsActive(self):
         try:return App.ActiveDocument is not None and any(_is_pattern(o) for o in App.ActiveDocument.Objects)
         except Exception:return False
@@ -165,6 +179,8 @@ class ExportDXFCommand:
         if not path:return
         if not path.lower().endswith('.dxf'):path+='.dxf'
         try:
+            if getattr(group,'GenerateFoldedViews',False):
+                App.Console.PrintWarning("CAMPSMITH: DXF includes folded views on Cut. For machine cutting, disable Generate folded views and export again.\n")
             export_group(group,path)
             App.Console.PrintMessage("CAMPSMITH DXF saved: "+path+"\n")
         except Exception as error:_message("Export DXF",error)

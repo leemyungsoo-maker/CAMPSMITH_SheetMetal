@@ -47,13 +47,14 @@ def _edge_geometry(e):
         return Part.Arc(e.valueAt(e.FirstParameter),e.valueAt((e.FirstParameter+e.LastParameter)/2),e.valueAt(e.LastParameter))
     raise ValueError("Unrepresentable cut geometry: "+e.Curve.TypeId)
 
-def calculate(shape,face_number,relief_diameter=None):
-    flat,bends,thickness=flatten(shape,face_number)
+def calculate(shape,face_number,relief_diameter=None,return_frame=False):
+    result=flatten(shape,face_number,return_frame=return_frame)
+    flat,bends,thickness=result[:3]
     if relief_diameter is not None:
         flat,bends,n=add_reliefs(flat,bends,relief_diameter)
     else:
         bends=clip_bend_lines(flat,bends);n=0
-    return flat,bends,thickness,n
+    return (flat,bends,thickness,n,result[3]) if return_frame else (flat,bends,thickness,n)
 
 def apply_sketch_display_defaults(sketch,cut=False):
     """Keep generated projections as linework; DXF colors are independent."""
@@ -158,4 +159,11 @@ def export_group(group,path):
     for edge in cut_edges:
         if abs(edge.BoundBox.ZMin)>1e-5 or abs(edge.BoundBox.ZMax)>1e-5:
             raise ValueError("Cut sketch must remain in the XY plane.")
-    write_dxf(path,cut_edges,bends,height)
+    view_edges=[];hidden_edges=[]
+    if getattr(group,'GenerateFoldedViews',False):
+        if not getattr(group,'ViewSketch',None) or not getattr(group,'HiddenViewSketch',None):
+            raise ValueError("Folded view sketches are missing.")
+        view_edges=list(group.ViewSketch.Shape.Edges)
+        hidden_edges=list(group.HiddenViewSketch.Shape.Edges)
+        if not view_edges:raise ValueError("Folded view sketch is empty.")
+    write_dxf(path,cut_edges,bends,height,view_edges,hidden_edges)

@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.3.1
+CAMPSMITH Sheet Metal — v0.3.2
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -75,6 +75,9 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
    체크하면 Relief diameter (mm) 값을 입력합니다.
    기본 직경 2 mm = 세 원호 각각 R1 mm.
    Bend label height 기본값은 2 mm입니다.
+   Generate folded views (기본 ON): 원본 절곡 형상의 상하좌우 투상도.
+   View spacing: 전개도와 투상도 간격 (기본 20 mm).
+   해제하면 기존처럼 전개도만 생성합니다.
 4. OK를 누르면 Nominal Unfold 피처(App::FeaturePython)가 생성되고
    XY 평면의 스케치 네 개가 트리에서 피처 아래에 표시됩니다.
    Cut        : 외곽과 내부 절단 형상 (검정색, LINE / ARC / CIRCLE)
@@ -82,7 +85,10 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
    Bend (-)   : 음의 각도 절곡선
    Bend Angles: 절곡 각도 표시용 스케치
    해당 방향의 절곡선이 없으면 해당 스케치는 비어 있습니다.
-   네 하위 스케치는 모두 MakeInternals=False로 생성/갱신됩니다.
+   투상도 ON: Folded Views(가시선), Hidden Lines(숨은선) 추가.
+   모든 스케치는 MakeInternals=False로 생성/갱신됩니다.
+   선택 면의 좌표계로 1:1 직교 투영하며, 필렛/절곡 접선 경계선은
+   제거하고 실제 외곽 윤곽선과 모서리는 유지합니다.
 
 새로운 3D 전개 솔리드를 문서에 생성하지 않습니다.
 원본 모델은 삭제하거나 형상을 변경하지 않으며, 화면에서는 숨깁니다.
@@ -96,7 +102,8 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
 [Nominal Unfold 옵션 편집]
 트리에서 Nominal Unfold 피처를 더블 클릭하면 현재 옵션으로 열린
 대화상자에서 Apply corner and bend-end relief, Relief diameter,
-Bend label height를 변경할 수 있습니다. 속성 창의 Options 그룹에서도
+Bend label height, Generate folded views, View spacing을 변경할 수
+있습니다. 기존 피처는 편집 전까지 전개도만 유지합니다. 속성 창의 Options 그룹에서도
 동일 설정을 편집할 수 있습니다. Cancel은 변경을 반영하지 않습니다.
 릴리프 OFF 상태에서도 입력한 직경은 기억합니다.
 기준면이 삭제되거나 토폴로지가 크게 변경되면 Reference Face 속성에서
@@ -141,12 +148,15 @@ Open, Teardrop, Rolled Hem 및 반경이 있는 Hem은 지원하지 않습니다
 3. DXF R2000, 단위 mm, 배율 1:1로 저장합니다.
 
    레이어  ACI 색상             선 종류
-   Cut     7 (흰색/배경에 따라 검정) CONTINUOUS
+   Cut     7 (흰색/배경에 따라 검정) CONTINUOUS (절단선/투상도 가시선)
+   Cut     2 (노란색, 객체 색상)    HIDDEN2 (투상도 숨은선)
    Bend    3 (초록색)            CONTINUOUS (양의 각도)
                                  HIDDEN2 (음의 각도)
    Bend    3 (초록색)            TEXT (각도, CAD에서 편집 가능)
 
-Cut 레이어에는 외곽 및 내부 구멍/절단 형상이 포함됩니다.
+Cut 레이어에는 외곽 및 내부 구멍/절단 형상과 활성화된 투상도가
+포함됩니다. 레이저/CAM 가공용으로 출력할 때는 반드시 Generate
+folded views를 해제하고 전개도만 내보내세요.
 스케치에서 각도는 선분 글꼴로 표시되지만, DXF에는 진짜 TEXT로
 저장됩니다. DXF의 각도 TEXT는 현재 절곡선과 피처에 저장된 각도에서
 자동 생성되므로 Bend Angles 표시용 스케치를 수정해도 반영되지 않습니다.
@@ -155,6 +165,12 @@ Cut 레이어에는 외곽 및 내부 구멍/절단 형상이 포함됩니다.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.3.2 변경 사항]
+Nominal Unfold에 상하좌우 4방향 투상도 생성 옵션(기본 ON)과 간격
+설정을 추가했습니다. 접선 경계는 제거하고 실질 외곽/숨은선을 구분하며
+숨은선 DXF는 Cut / HIDDEN2 / ACI 2(노란색)로 출력합니다.
+Sharp Fold 아이콘을 기존 Fold a Wall과 유사한 보라색으로 변경했습니다.
 
 [v0.3.1 변경 사항]
 Sharp Fold에 실시간 3D 미리보기 작업 패널을 추가했습니다. 각도, 방향,

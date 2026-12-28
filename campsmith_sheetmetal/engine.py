@@ -895,6 +895,19 @@ def _outer_bend_faces(faces, graph):
 
 
 
+def _contact_bends(shape,thickness,graph):
+    """Exclude extruded cut walls from the panel roles in contact detection.
+    A profile corner can be tangent to two thickness walls, just like a
+    bend. Its circular ends belong to opposed sheet surfaces instead.
+    """
+    faces=shape.Faces
+    raw=_outer_bend_faces(faces,graph)
+    index={f.hashCode():i for i,f in enumerate(faces)}
+    panels={p for neighbors in raw.values() for p in neighbors}
+    return {i:n for i,n in raw.items()
+            if not _cut_wall_on_skin(shape,faces,index,i,panels,thickness)}
+
+
 def flange_corner_contacts(shape, thickness, graph=None):
     """Recognize a flush lap/butt corner where the kernel fused touching walls.
 
@@ -908,7 +921,7 @@ def flange_corner_contacts(shape, thickness, graph=None):
         return {}
     faces, edges = shape.Faces, shape.Edges
     graph = _tangent_graph(shape) if graph is None else graph
-    outer = _outer_bend_faces(faces, graph)
+    outer = _contact_bends(shape,thickness,graph)
     panels = {p for neighbors in outer.values() for p in neighbors}
     if len(panels) < 3:
         return {}
@@ -982,7 +995,7 @@ def coplanar_flange_contacts(shape, thickness, graph=None):
         return {}
     faces,edges=shape.Faces,shape.Edges
     graph=_tangent_graph(shape) if graph is None else graph
-    outer=_outer_bend_faces(faces,graph)
+    outer=_contact_bends(shape,thickness,graph)
     panels={}
     physical={i:{} for i in range(len(faces))}
     for c,neighbors in outer.items():
@@ -1193,9 +1206,24 @@ def unroll_cylinder(face, refpos, calculator, thickness, seams):
     width = abs(vmax-vmin)
     boundary = [e for e in face.Edges if e.hashCode() not in seams]
     if ba == 0:
-        if (len(face.Edges)-len(boundary) != 2 or len(boundary) != 2 or width <= tol
-            or any(e.Curve.TypeId != "Part::GeomCircle" or not _parallel(e.Curve.Axis, face.Surface.Axis)
-                   or abs(e.Length-radius*theta)>eps for e in boundary)):
+        # Adjacent corner cuts can split a bend's circular end cap into
+        # multiple arcs without trimming the actual rectangular UV strip.
+        # Check complete circular coverage at both axial ends and full area.
+        axis=face.Surface.Axis.normalize()
+        ends=sorted(face.valueAt(umin,v).dot(axis) for v in (vmin,vmax))
+        totals=[0.,0.]
+        valid=True
+        for e in boundary:
+            if (e.Curve.TypeId!="Part::GeomCircle" or not _parallel(e.Curve.Axis,axis)
+                or abs(e.Curve.Radius-radius)>eps or not _same_axis(face.Surface,e.Curve.Center,axis)):
+                valid=False;break
+            pos=e.Curve.Center.dot(axis)
+            j=min(range(2),key=lambda i:abs(pos-ends[i]))
+            if abs(pos-ends[j])>eps:valid=False;break
+            totals[j]+=e.Length
+        if (not valid or len(face.Edges)-len(boundary)!=2 or width<=tol
+            or any(abs(total-radius*theta)>eps for total in totals)
+            or abs(face.Area-radius*theta*width)>eps*max(1.,radius*theta*width)):
             if _is_half_turn(theta):
                 raise ValueError("Flat Hem requires a simple rectangular bend strip; "
                                  "trimmed or perforated hem bends are not supported.")

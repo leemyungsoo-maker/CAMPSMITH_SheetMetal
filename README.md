@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.3**
+**Version 0.5.4**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -13,6 +13,7 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 - **Multi-Body Pocket:** cut several independent Bodies using one shared master sketch, with linked native Pockets and automatic updates.
 - **Create Body / Create Sketch:** native Part Design commands available directly in the CAMPSMITH toolbar.
 - **Flange:** native SheetMetal Make Wall solver, with CAMPSMITH defaults (R0, Auto Miter off, Round relief, width/depth 1 mm, Relief Cuts off).
+- **Corner Round:** round convex square sheet corners using an exact quarter-arc cut through the selected thickness edge, with multi-edge selection, live preview and linked DXF output.
 - **Sharp Fold:** folds a single uniform sheet along a straight sketch line with an exact zero inner radius and an outer radius equal to sheet thickness. The 3D feature remains linked to its source and bend sketch.
 - **Nominal Unfold:** generates linked 2D sketches of the cut profile, positive and negative bend lines, and bend angle labels. No additional 3D unfolded solid is created.
 - **Zero Bend Deduction (Inside):** uses nominal inside dimensions, without a K-factor input. For example, a U-shaped part with nominal inside dimensions of 100 + 10 + 10 mm develops to 120 mm.
@@ -56,6 +57,15 @@ If replacing a manual installation, back up and remove the old workbench folder 
 4. The Offsets tab displays enlarged temporary blue A and orange B markers. **Align A/B directions** (on for new Flanges) uses the first selected edge in each parallel family to align both the actual Gap/Extend geometry and markers. Turn off to use native independent directions; then with certain negative offsets, click a Gap or Extend field to see its direction. Markers follow the model in 3D and disappear when leaving Offsets or closing the task panel. Existing Flanges keep both new options off to preserve their geometry; enable them explicitly when editing.
 5. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
 6. Nominal Unfold preserves native reliefs and excludes the associated bends from additional tangent relief generation. Shared corners with an excluded bend retain the native geometry. Recognized flush-contact extension clearance is independent of rounded relief.
+
+## Corner Round
+
+1. Select one or more straight thickness-direction edges of convex 90-degree sheet corners on the same current solid Tip.
+2. Click **Corner Round** and enter Radius (default 1 mm). The viewport previews the exact circular cut.
+3. Confirm to create a parametric feature. Double-click to edit the radius. Cancel restores the source, visibility and previous values.
+4. Use Nominal Unfold on the resulting solid. The corner arc is retained in the flat Cut sketch and DXF; modeled flange reliefs remain excluded from duplicate automatic relief.
+
+The command cuts a quarter-arc wedge bounded by the selected edge length rather than invoking the OCC Fillet algorithm. It supports square profile corners, including the exposed tip of a contacting cover flange. It rejects concave, curved, split or interrupted thickness edges, overlapping cuts and invalid radii. It is not a general solid fillet or a bend-radius tool. Verify the selected edge and material clearance before machining.
 
 ## Sharp Fold
 
@@ -113,6 +123,13 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.4
+
+- Add Corner Round with a default 1 mm radius, multi-edge selection, live preview, editable linked solid and persistent feature settings.
+- Preserve quarter-circle profile corners and existing flange reliefs in Nominal Unfold and DXF. Recognize thickness-extruded round walls as cut boundaries, and allow split circular end edges of an otherwise intact R0 bend.
+- Group Nominal Unfold options into Relief, Bend Labels and Folded Views without changing their calculation.
+- Tested plain sheet, contacting cover flanges at R1/R2/R3, inside/outside references, model edits, DXF, save/reopen, undo and task-panel interaction in FreeCAD 1.0 / SheetMetal 0.8.31. Windows 26.3 rendering remains to be checked.
 
 ## Changes in v0.5.3
 

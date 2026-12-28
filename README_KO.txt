@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.0
+CAMPSMITH Sheet Metal — v0.5.1
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -42,9 +42,15 @@ Flange 명령은 별도로 설치된 SheetMetal의 Make Wall 계산 및 작업 �
 3. Offsets 탭의 Relief Cuts 그룹 체크박스로 릴리프를 켜고 끕니다.
    OFF로 바꾸어도 폭과 깊이는 유지됩니다. ON일 때 원본 SheetMetal의
    gap 및 minReliefGap 규칙에 따라 가공됩니다.
-4. 피처를 더블 클릭해 편집할 수 있습니다. 원본 SheetMetal의 설정은
+4. Offsets 탭에서 선택한 절곡 기준 모서리 양 끝에 파란 A 및 주황 B가
+   표시됩니다. 모서리마다 실제 Gap/Extend 방향을 사용합니다.
+   일부 음수 오프셋에서 양쪽 Gap 값이 같은 경우 원본 SheetMetal의
+   Gap과 Extend 방향이 달라질 수 있습니다. 해당 입력란을 클릭하면
+   그 방향의 A/B를 표시합니다. 다른 탭 또는 명령 종료 시 삭제되며
+   모델, FCStd, 전개도 및 DXF에는 포함되지 않습니다.
+5. 피처를 더블 클릭해 편집할 수 있습니다. 원본 SheetMetal의 설정은
    변경하지 않습니다.
-5. Relief Cuts ON인 Flange에서 발생한 절곡은 Nominal Unfold의 추가
+6. Relief Cuts ON인 Flange에서 발생한 절곡은 Nominal Unfold의 추가
    원형 릴리프 대상에서 제외합니다. 공동 코너의 기존 릴리프도 보존합니다.
 
 [Sharp Fold — R0 절곡]
@@ -204,6 +210,17 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.1 변경 사항]
+- Flange Offsets 탭에서 절곡 기준 모서리의 A/B 방향 임시 표시.
+  Gap/Extend 입력 방향에 맞추며 모델링과 파일에는 영향 없음.
+- 서로 다른 절곡 플랜지의 끝이 같은 평면에서 정확히 맞닿아 있을 때
+  잘못된 순환 구조로 판정되는 Nominal Unfold 오류 수정.
+  양쪽 판재 표면의 접촉선과 독립된 절곡 연결을 확인한 경우만 분리하며
+  실제 폐쇄된 절곡 구조는 지원하지 않습니다.
+- 4방향 도면에서 확인된 접촉 경계선 유지.
+- FreeCAD 1.0 및 SheetMetal 0.8.31에서 Gap/Extend 방향과 피처/GUI
+  동작을 검증했습니다. Windows 26.3의 실제 3D 표시 검증은 필요합니다.
 
 [v0.5.0 변경 사항]
 - Flange 명령과 피처별 Relief Cuts 토글 추가.

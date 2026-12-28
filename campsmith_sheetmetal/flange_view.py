@@ -4,6 +4,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtWidgets
 from .flange import upstream
+from .flange_overlay import OffsetOverlay
 sm=upstream()
 tools=sm.SheetMetalTools
 
@@ -19,6 +20,11 @@ class FlangeTaskPanel(sm.SMBendWallTaskPanel):
         parent.setChecked(bool(obj.ReliefCuts))
         parent.toggled.connect(self._toggle_relief)
         self.relief_group=parent
+        self.ab_overlay=None
+        try:
+            self.ab_overlay=OffsetOverlay(obj,self.form)
+        except Exception as exc:
+            App.Console.PrintWarning("CAMPSMITH Flange A/B: "+str(exc)+"\n")
 
     def _toggle_relief(self,value):
         self.obj.ReliefCuts=bool(value)
@@ -30,7 +36,16 @@ class FlangeTaskPanel(sm.SMBendWallTaskPanel):
         if self.obj.Shape.isNull() or not self.obj.Shape.isValid() or "Invalid" in self.obj.State:
             QtWidgets.QMessageBox.warning(Gui.getMainWindow(),"Flange","Correct the invalid flange before accepting.")
             return False
+        self.close_overlay()
         return tools.taskAccept(self)
+
+    def close_overlay(self):
+        if self.ab_overlay is not None:
+            self.ab_overlay.close()
+
+    def reject(self):
+        self.close_overlay()
+        return super().reject()
 
 
 class FlangeViewProvider(sm.SMViewProviderTree):
@@ -44,13 +59,24 @@ class FlangeViewProvider(sm.SMViewProviderTree):
         if mode!=0:return False
         doc=vobj.Object.Document
         doc.openTransaction("Edit Flange")
+        task=None
         try:
             task=self.getTaskPanel(vobj.Object)
             tools.updateTaskTitleIcon(task)
             vobj.Visibility=True
+            self._active_task=task
             Gui.Control.showDialog(task)
             return True
         except Exception as exc:
+            if task is not None:task.close_overlay()
+            self._active_task=None
             doc.abortTransaction()
             App.Console.PrintError("CAMPSMITH Flange: "+str(exc)+"\n")
             return False
+
+    def unsetEdit(self,vobj,mode):
+        task=getattr(self,"_active_task",None)
+        if task is not None:
+            task.close_overlay()
+            self._active_task=None
+        return super().unsetEdit(vobj,mode)

@@ -73,6 +73,7 @@ class FlangeCommand:
         begun=False
         source=None
         was_visible=None
+        task=None
         try:
             sm=upstream()
             selected=selection()
@@ -91,6 +92,7 @@ class FlangeCommand:
             sm.SheetMetalTools.updateTaskTitleIcon(task)
             Gui.Control.showDialog(task)
         except Exception as exc:
+            if task is not None:task.close_overlay()
             if begun:doc.abortTransaction();doc.recompute()
             if source is not None and was_visible is not None:source.ViewObject.Visibility=was_visible
             App.Console.PrintError("CAMPSMITH Flange: "+str(exc)+"\n")

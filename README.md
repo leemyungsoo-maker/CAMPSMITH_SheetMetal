@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.0**
+**Version 0.5.1**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -53,8 +53,9 @@ If replacing a manual installation, back up and remove the old workbench folder 
 1. Select one or more edges on the same sheet (current Body Tip or a Part solid), then click **Flange**. Optionally select a native offset/angle reference.
 2. The native SheetMetal Flange properties panel opens with live recompute. Defaults: Bend Radius 0 mm, Auto Miter off, Relief Cuts off, Round, Width 1 mm, Depth 1 mm.
 3. In **Offsets**, check the **Relief Cuts** group to enable the native cuts. Unchecking it disables cuts without clearing width/depth. Native gap/relief minimum-gap rules still apply.
-4. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
-5. Nominal Unfold preserves native reliefs and excludes the associated bends from additional tangent relief generation. Shared corners with an excluded bend retain the native geometry. Recognized flush-contact extension clearance is independent of rounded relief.
+4. The Offsets tab displays temporary blue A and orange B markers at each selected reference edge, matching native Gap/Extend parameter directions. With certain negative offsets the native Gap and Extend directions differ when the gaps are equal; click a Gap or Extend field to switch the markers to the corresponding direction. Markers follow the model in 3D, do not affect geometry, and disappear when leaving Offsets or closing the task panel.
+5. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
+6. Nominal Unfold preserves native reliefs and excludes the associated bends from additional tangent relief generation. Shared corners with an excluded bend retain the native geometry. Recognized flush-contact extension clearance is independent of rounded relief.
 
 ## Sharp Fold
 
@@ -112,6 +113,13 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.1
+
+- Flange Offsets tab: blue A and orange B markers on the selected reference edges, using the native SheetMetal first-bend parameter direction. No saved annotation geometry; markers are non-pickable and removed when switching tabs or ending the command.
+- Resolve coplanar butt-contact seams between independently bent perpendicular-axis flanges, including folds that touch a neighboring flange end. Require corresponding seams on both sheet skins and an alternate connection through actual bends. Real closed bend loops remain unsupported.
+- Retain verified coplanar contact seams in folded orthographic views.
+- Regression-tested with FreeCAD 1.0 and SheetMetal v0.8.31, including native directional Gap/Extend edits, placed Bodies and GUI task/scene lifecycle. Actual viewport rendering on Windows FreeCAD 26.3 is not yet verified.
 
 ## Changes in v0.5.0
 

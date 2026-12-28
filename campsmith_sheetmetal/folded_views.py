@@ -197,10 +197,12 @@ def project_hlr(shape,thickness=None):
     algo.hide()
     hlr=Part.HLRBRep.HLRToShape(algo)
     contacts={}
+    coplanar={}
     if thickness is not None:
-        from .engine import flange_corner_contacts
+        from .engine import flange_corner_contacts,coplanar_flange_contacts
         contacts=flange_corner_contacts(shape,thickness)
-    seam_edges=[shape.Edges[i] for i in contacts]
+        coplanar=coplanar_flange_contacts(shape,thickness)
+    seam_edges=[shape.Edges[i] for i in set(contacts)|set(coplanar)]
     # Include the thickness-wide seam across the top edge of the two
     # contacting panels, when it survives as a coplanar BRep edge.
     for i,edge in enumerate(shape.Edges):

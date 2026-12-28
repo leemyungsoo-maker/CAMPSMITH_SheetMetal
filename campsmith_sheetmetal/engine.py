@@ -959,6 +959,75 @@ def flange_corner_contacts(shape, thickness, graph=None):
     return contacts
 
 
+def coplanar_flange_contacts(shape, thickness, graph=None):
+    """Find retained butt seams between independently bent coplanar flanges.
+
+    Two panels must each have their own perpendicular exterior bend,
+    both be connected through *actual bends* by another path, and have
+    the matching seam on the opposite sheet skin one thickness away.
+    Never break a loop of actual cylindrical or sharp bends.
+    """
+    if thickness <= tol:
+        return {}
+    faces,edges=shape.Faces,shape.Edges
+    graph=_tangent_graph(shape) if graph is None else graph
+    outer=_outer_bend_faces(faces,graph)
+    panels={}
+    physical={i:{} for i in range(len(faces))}
+    for c,neighbors in outer.items():
+        for i in neighbors:
+            panels.setdefault(i,[]).append(c)
+            physical[i][c]=graph[i][c]
+            physical[c][i]=graph[c][i]
+    contacts={}
+    for i,hinges in panels.items():
+        fi=faces[i]
+        n=fi.normalAt(0,0).normalize()
+        connected=None
+        for j,eid in graph[i].items():
+            if j<=i or j not in panels:
+                continue
+            fj=faces[j]
+            if n.dot(fj.normalAt(0,0).normalize())<1-1e-7:
+                continue
+            edge=edges[eid]
+            if edge.Curve.TypeId!="Part::GeomLine" or edge.Length<=tol:
+                continue
+            direction=edge.Curve.Direction.normalize()
+            # Independent flanges whose bend axes are perpendicular.  A
+            # coplanar split of one continuous wall does not meet this test.
+            if not any(a!=b and _normal(faces[a].Surface.Axis,faces[b].Surface.Axis)
+                       and ((_parallel(direction,faces[a].Surface.Axis) and _normal(direction,faces[b].Surface.Axis))
+                            or (_parallel(direction,faces[b].Surface.Axis) and _normal(direction,faces[a].Surface.Axis)))
+                       for a in hinges for b in panels[j]):
+                continue
+            if connected is None:
+                connected=_connected_graph(physical,i)
+            if j not in connected:
+                continue
+            # Require a matching edge across the thickness, with the actual
+            # two opposed panel faces.  Use a shared seam, not proximity.
+            opposite=edge.translated(-n*thickness)
+            for k,fk in enumerate(faces):
+                if fk.Surface.TypeId!="Part::GeomPlane" or not _opposite_planes(fi,fk,thickness):
+                    continue
+                for l,other_id in graph[k].items():
+                    fl=faces[l]
+                    if fl.Surface.TypeId!="Part::GeomPlane" or not _opposite_planes(fj,fl,thickness):
+                        continue
+                    other=edges[other_id]
+                    if other.Curve.TypeId!="Part::GeomLine" or abs(other.Length-edge.Length)>fuzz:
+                        continue
+                    if other.common(opposite).Length<edge.Length-fuzz:
+                        continue
+                    if (fi.common(fk.translated(n*thickness)).Area<.95*min(fi.Area,fk.Area)
+                            or fj.common(fl.translated(n*thickness)).Area<.95*min(fj.Area,fl.Area)):
+                        continue
+                    contacts[eid]=(i,j)
+                    contacts[other_id]=(k,l)
+    return contacts
+
+
 def _cut_wall_on_skin(shape, faces, index, cylinder_index, skin, thickness):
     """A round cut edge is an extrusion through the sheet thickness, not
     a bend. Verify both circular end edges meet opposite planar skins
@@ -1006,6 +1075,9 @@ def development_graph(shape, root, thickness):
     for wall,cap,_ in contacts.values():
         graph[wall].pop(cap,None)
         graph[cap].pop(wall,None)
+    for i,j in coplanar_flange_contacts(shape,thickness,graph).values():
+        graph[i].pop(j,None)
+        graph[j].pop(i,None)
     outer = _outer_bend_faces(faces, graph)
     initial_skin=_connected_graph(graph,root)
     # Rounded profile corners often have two tangent thickness-side planes.

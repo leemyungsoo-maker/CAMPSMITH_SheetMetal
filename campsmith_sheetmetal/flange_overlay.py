@@ -36,7 +36,7 @@ def _marker(point,toward,label,color):
     group.addChild(shift)
     font=coin.SoFont()
     font.name.setValue("Arial")
-    font.size.setValue(20.)
+    font.size.setValue(40.)
     group.addChild(font)
     text=coin.SoText2()
     text.string.setValue(label)
@@ -113,7 +113,7 @@ class OffsetOverlay:
             return str(value)
         return (self.mode,base.Name,tuple(names),base.Shape.hashCode(),str(base.getGlobalPlacement()),
                 tuple(prop(name) for name in ("BendType","OffsetType","OffsetFaceReference",
-                    "OffsetTypeOffset","SupplAngleRef","offset","radius","angle","invert","gap1","gap2")))
+                    "OffsetTypeOffset","SupplAngleRef","offset","radius","angle","invert","gap1","gap2","AlignABDirections")))
 
     def clear(self):
         scene,node=self.scene,self.node

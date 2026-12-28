@@ -69,8 +69,13 @@ def flange_offset_endpoints(obj,world=True,purpose="current"):
     # nextafter is passed to a read-only geometric query, never the model.
     if purpose=="gap" and offset<0 and gap1==gap2:
         gap1=math.nextafter(gap1,math.inf)
-    main,trimmed,_=sm.getBendetail(names,shape,obj.radius.Value,obj.angle.Value,
-                                 obj.invert,offset,gap1,gap2)
+    if bool(getattr(obj,"AlignABDirections",False)):
+        from .flange_solver import aligned_bend_details
+        main,trimmed,_=aligned_bend_details(sm,names,shape,obj.radius.Value,obj.angle.Value,
+                                         obj.invert,offset,obj.gap1.Value,obj.gap2.Value)
+    else:
+        main,trimmed,_=sm.getBendetail(names,shape,obj.radius.Value,obj.angle.Value,
+                                     obj.invert,offset,gap1,gap2)
     if len(main)!=len(names) or len(trimmed)!=len(names):
         raise ValueError("Flange edge direction could not be resolved.")
     transform=_parent_matrix(base) if world else None

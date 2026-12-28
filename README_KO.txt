@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.1
+CAMPSMITH Sheet Metal — v0.5.2
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -40,14 +40,16 @@ Flange 명령은 별도로 설치된 SheetMetal의 Make Wall 계산 및 작업 �
 2. 기본값: Bend Radius 0.0, Auto Miter OFF, Relief Cuts OFF,
    Round, Width 1.0 mm, Depth 1.0 mm.
 3. Offsets 탭의 Relief Cuts 그룹 체크박스로 릴리프를 켜고 끕니다.
-   OFF로 바꾸어도 폭과 깊이는 유지됩니다. ON일 때 원본 SheetMetal의
-   gap 및 minReliefGap 규칙에 따라 가공됩니다.
-4. Offsets 탭에서 선택한 절곡 기준 모서리 양 끝에 파란 A 및 주황 B가
-   표시됩니다. 모서리마다 실제 Gap/Extend 방향을 사용합니다.
-   일부 음수 오프셋에서 양쪽 Gap 값이 같은 경우 원본 SheetMetal의
-   Gap과 Extend 방향이 달라질 수 있습니다. 해당 입력란을 클릭하면
-   그 방향의 A/B를 표시합니다. 다른 탭 또는 명령 종료 시 삭제되며
-   모델, FCStd, 전개도 및 DXF에는 포함되지 않습니다.
+   OFF로 바꾸어도 폭과 깊이는 유지됩니다. Relief at zero/small gaps
+   (새 피처 기본 ON)를 켜면 Gap 0 또는 최소 Gap 이하에서도 가능한
+   절곡 끝점에 릴리프를 생성합니다. Gap 및 덮는 플랜지는 유지됩니다.
+4. Offsets 탭에 두 배 크기의 파란 A 및 주황 B를 표시합니다.
+   Align A/B directions (새 피처 기본 ON)는 평행한 모서리의 A/B를
+   첫 선택 모서리 방향으로 통일합니다. 실제 Gap/Extend에도 반영됩니다.
+   OFF일 때는 기존 방향을 사용하며 일부 음수 오프셋에서 Gap/Extend
+   입력란을 클릭하면 해당 방향을 표시합니다. 다른 탭 또는 종료 시
+   임시 표시가 사라집니다. 기존 피처는 형상 보존을 위해 두 신규 옵션이
+   OFF이므로 필요한 경우 해당 피처를 편집해 켜세요.
 5. 피처를 더블 클릭해 편집할 수 있습니다. 원본 SheetMetal의 설정은
    변경하지 않습니다.
 6. Relief Cuts ON인 Flange에서 발생한 절곡은 Nominal Unfold의 추가
@@ -210,6 +212,14 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.2 변경 사항]
+- 화면의 A/B 글자 크기를 기존 2배로 확대.
+- 평행 모서리의 실제 Gap/Extend A/B 방향 통일 옵션 추가.
+- Gap을 변경하지 않고 0 또는 최소 Gap 이하인 절곡 끝점의 릴리프 생성.
+  덮는 플랜지 대신 해당 모재에만 가공합니다.
+- 기존 피처에서는 두 신규 옵션을 기본 OFF로 유지하여 형상 보존.
+- FreeCAD 1.0, SheetMetal 0.8.31 커널에서 검증. Windows 26.3 실제 표시 확인 필요.
 
 [v0.5.1 변경 사항]
 - Flange Offsets 탭에서 절곡 기준 모서리의 A/B 방향 임시 표시.

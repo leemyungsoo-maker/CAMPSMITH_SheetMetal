@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.1**
+**Version 0.5.2**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -52,8 +52,8 @@ If replacing a manual installation, back up and remove the old workbench folder 
 
 1. Select one or more edges on the same sheet (current Body Tip or a Part solid), then click **Flange**. Optionally select a native offset/angle reference.
 2. The native SheetMetal Flange properties panel opens with live recompute. Defaults: Bend Radius 0 mm, Auto Miter off, Relief Cuts off, Round, Width 1 mm, Depth 1 mm.
-3. In **Offsets**, check the **Relief Cuts** group to enable the native cuts. Unchecking it disables cuts without clearing width/depth. Native gap/relief minimum-gap rules still apply.
-4. The Offsets tab displays temporary blue A and orange B markers at each selected reference edge, matching native Gap/Extend parameter directions. With certain negative offsets the native Gap and Extend directions differ when the gaps are equal; click a Gap or Extend field to switch the markers to the corresponding direction. Markers follow the model in 3D, do not affect geometry, and disappear when leaving Offsets or closing the task panel.
+3. In **Offsets**, check **Relief Cuts** to enable reliefs. **Relief at zero/small gaps** (on for new Flanges) additionally cuts eligible parent-sheet material at ends with a gap at or below the native minimum; it does not change the gap or cut a touching cover flange. Unchecking Relief Cuts disables cuts without clearing width/depth.
+4. The Offsets tab displays enlarged temporary blue A and orange B markers. **Align A/B directions** (on for new Flanges) uses the first selected edge in each parallel family to align both the actual Gap/Extend geometry and markers. Turn off to use native independent directions; then with certain negative offsets, click a Gap or Extend field to see its direction. Markers follow the model in 3D and disappear when leaving Offsets or closing the task panel. Existing Flanges keep both new options off to preserve their geometry; enable them explicitly when editing.
 5. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
 6. Nominal Unfold preserves native reliefs and excludes the associated bends from additional tangent relief generation. Shared corners with an excluded bend retain the native geometry. Recognized flush-contact extension clearance is independent of rounded relief.
 
@@ -113,6 +113,14 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.2
+
+- Double the size of the temporary viewport A/B labels.
+- Align actual Gap A/B and Extend A/B directions on parallel selected edges (optional; enabled for new Flange features).
+- Add independent relief at eligible zero/small-gap bend ends, using the selected width, depth and shape, without moving the flange or cutting the touching cover sheet.
+- Existing features retain the legacy calculation until the new options are explicitly enabled. The installed SheetMetal files and global defaults remain unchanged.
+- Tested with FreeCAD 1.0 and SheetMetal 0.8.31; verify the new options and 3D presentation on Windows FreeCAD 26.3.
 
 ## Changes in v0.5.1
 

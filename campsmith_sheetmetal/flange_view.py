@@ -20,11 +20,45 @@ class FlangeTaskPanel(sm.SMBendWallTaskPanel):
         parent.setChecked(bool(obj.ReliefCuts))
         parent.toggled.connect(self._toggle_relief)
         self.relief_group=parent
+        self.relief_all_ends=QtWidgets.QCheckBox("Relief at zero/small gaps",parent)
+        self.relief_all_ends.setToolTip("Cut eligible bend ends even when the gap is zero or below the native minimum. Keep the flange gap unchanged.")
+        self.relief_all_ends.setChecked(bool(obj.ReliefAllEnds))
+        self.relief_all_ends.toggled.connect(self._toggle_relief_all_ends)
+        self._add_option(parent,self.relief_all_ends)
+        offsets=self.form.gap1.parentWidget()
+        while offsets is not None and not isinstance(offsets,QtWidgets.QGroupBox):
+            offsets=offsets.parentWidget()
+        if offsets is None:
+            raise ValueError("The installed SheetMetal form has no Side Offsets group.")
+        self.align_checkbox=QtWidgets.QCheckBox("Align A/B directions",offsets)
+        self.align_checkbox.setToolTip("Use the same A-to-B direction for parallel selected edges, based on the first edge in each parallel group.")
+        self.align_checkbox.setChecked(bool(obj.AlignABDirections))
+        self.align_checkbox.toggled.connect(self._toggle_align)
+        self._add_option(offsets,self.align_checkbox)
         self.ab_overlay=None
         try:
             self.ab_overlay=OffsetOverlay(obj,self.form)
         except Exception as exc:
             App.Console.PrintWarning("CAMPSMITH Flange A/B: "+str(exc)+"\n")
+
+    @staticmethod
+    def _add_option(group,checkbox):
+        layout=group.layout()
+        if isinstance(layout,QtWidgets.QGridLayout):
+            layout.addWidget(checkbox,layout.rowCount(),0,1,max(1,layout.columnCount()))
+        elif isinstance(layout,QtWidgets.QFormLayout):
+            layout.addRow(checkbox)
+        else:
+            layout.addWidget(checkbox)
+
+    def _toggle_align(self,value):
+        self.obj.AlignABDirections=bool(value)
+        self.obj.Document.recompute()
+        if self.ab_overlay is not None:self.ab_overlay.refresh()
+
+    def _toggle_relief_all_ends(self,value):
+        self.obj.ReliefAllEnds=bool(value)
+        self.obj.Document.recompute()
 
     def _toggle_relief(self,value):
         self.obj.ReliefCuts=bool(value)

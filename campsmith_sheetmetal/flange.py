@@ -45,6 +45,8 @@ class FlangeFeature:
         obj.reliefd=1.
         obj.UseReliefFactor=False
         obj.ReliefCuts=False
+        obj.AlignABDirections=True
+        obj.ReliefAllEnds=True
 
     def addVerifyProperties(self,obj,refAngOffset=None,checkRefFace=False):
         upstream().SMBendWall.addVerifyProperties(self,obj,refAngOffset,checkRefFace)
@@ -52,6 +54,15 @@ class FlangeFeature:
             obj.addProperty("App::PropertyBool","ReliefCuts","ParametersRelief",
                             "Enable native flange relief cuts; exclude this flange from Nominal Unfold automatic relief.")
             obj.ReliefCuts=False
+        if "AlignABDirections" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyBool","AlignABDirections","Parameters",
+                            "Use the first selected edge direction for each parallel group")
+            # Existing projects must preserve their stored native geometry.
+            obj.AlignABDirections=False
+        if "ReliefAllEnds" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyBool","ReliefAllEnds","ParametersRelief",
+                            "Add relief at eligible zero/small-gap ends, independently of Gap")
+            obj.ReliefAllEnds=False
         if "CSMFlange" not in obj.PropertiesList:
             obj.addProperty("App::PropertyBool","CSMFlange","CAMPSMITH","CAMPSMITH Flange")
             obj.CSMFlange=True
@@ -62,7 +73,11 @@ class FlangeFeature:
         # Native execute only accesses ordinary properties/Shape of fp on
         # the 0.8.31 API. No changes to the original workbench are needed.
         target=obj if obj.ReliefCuts else _ReliefDisabled(obj)
-        upstream().SMBendWall.execute(self,target)
+        from .flange_solver import execute_flange
+        execute_flange(upstream(),obj,target)
+
+    def onDocumentRestored(self,obj):
+        self.addVerifyProperties(obj)
 
     def getElementMapVersion(self,fp,ver,prop,restored):
         return upstream().SMBendWall.getElementMapVersion(self,fp,ver,prop,restored)

@@ -70,6 +70,73 @@ def _isolated(function,**overrides):
     return result
 
 
+def _partial_parallel_face(tools, selected, shape):
+    """Recognize a sheet edge truncated by contact with an adjacent flange.
+
+    An unequal opposite edge is accepted only if the paired planar skins
+    and their thickness direction agree, and it covers the selected span.
+    Never enlarge the selected span into the adjacent flange.
+    """
+    native=tools.smGetFaceByEdge(selected,shape)
+    edge=shape.getElement(tools.getElementFromTNP(selected)) if isinstance(selected,str) else selected
+    if not isinstance(edge,Part.Edge) or edge.Curve.TypeId!="Part::GeomLine":
+        return native
+    faces=shape.ancestorsOfType(edge,Part.Face)
+    if len(faces)!=2 or any(f.Surface.TypeId!="Part::GeomPlane" for f in faces):
+        return native
+    tol=1e-5
+    axis=_direction(edge)
+    origin=edge.valueAt(edge.FirstParameter)
+    candidates=[]
+    for side,skin in (faces,faces[::-1]):
+        side_normal=side.normalAt(0,0)
+        skin_normal=skin.normalAt(0,0)
+        if abs(side_normal.dot(skin_normal))>tol:continue
+        for opposite in side.Edges:
+            if opposite.isSame(edge) or opposite.Curve.TypeId!="Part::GeomLine":continue
+            if abs(_direction(opposite).dot(axis))<1-tol:continue
+            q=opposite.valueAt(opposite.FirstParameter)-origin
+            shift=q-axis*q.dot(axis)
+            thickness=shift.Length
+            if thickness<tol or (shift / thickness).dot(skin_normal)>-1+tol:continue
+            if native[0] is not None and native[1]<=thickness+tol:continue
+            # The paired line must terminate in the opposite sheet skin,
+            # not a coplanar seam, perpendicular wall or arbitrary edge.
+            others=[f for f in shape.ancestorsOfType(opposite,Part.Face) if not f.isSame(side)]
+            if len(others)!=1 or others[0].Surface.TypeId!="Part::GeomPlane":continue
+            if others[0].normalAt(0,0).dot(skin_normal)>-1+tol:continue
+            lo,hi=sorted((q.dot(axis),(opposite.valueAt(opposite.LastParameter)-origin).dot(axis)))
+            if min(hi,edge.Length)-max(lo,0.)<tol:continue
+            # A translated skin must coincide with the other skin over an
+            # appreciable area, independently confirming local thickness.
+            translated=skin.copy()
+            translated.translate(shift)
+            if translated.common(others[0]).Area<min(skin.Area,others[0].Area)*.8:continue
+            candidates.append((thickness,side,shift,lo<=tol and hi>=edge.Length-tol))
+    if not candidates:return native
+    thickness,side,shift,covers=min(candidates,key=lambda c:(c[0],not c[3]))
+    if not covers:
+        raise ValueError("Selected edge extends into a contacting flange. Select the exposed shorter sheet edge.")
+    return side,thickness,shift.normalize()
+
+
+class _NativeAdapter:
+    def __init__(self, original, **overrides):
+        self._original=original
+        self.__dict__.update(overrides)
+    def __getattr__(self,name):
+        return getattr(self._original,name)
+
+
+def flange_native(sm):
+    """Isolate the additional edge recognition from installed SheetMetal."""
+    tools=sm.SheetMetalTools
+    local_tools=_NativeAdapter(tools,smGetFaceByEdge=lambda edge,shape:_partial_parallel_face(tools,edge,shape))
+    local_edge=_isolated(sm.smEdge,SheetMetalTools=local_tools)
+    local_details=_isolated(sm.getBendetail,smEdge=local_edge)
+    return _NativeAdapter(sm,SheetMetalTools=local_tools,getBendetail=local_details)
+
+
 def _add_end_reliefs(sm,result,main,edges,auto_gaps,parameters):
     """Cut missing native reliefs at the bend-end with no change to its gap.
 
@@ -117,8 +184,7 @@ def execute_flange(sm,obj,target):
     """Run the native feature while locally controlling bend preparation."""
     align=bool(getattr(obj,"AlignABDirections",False))
     all_relief=bool(getattr(obj,"ReliefAllEnds",False) and obj.ReliefCuts)
-    if not align and not all_relief:
-        return sm.SMBendWall.execute(obj.Proxy,target)
+    sm=flange_native(sm)
     # smBend's first positional argument is thickness; all remaining values
     # are supplied by native execute. Bind defaults to keep a clear API check.
     import inspect
@@ -152,5 +218,5 @@ def execute_flange(sm,obj,target):
             auto_gaps=captured.get("auto_gaps",([0.]*len(main),[0.]*len(main)))
             result=_add_end_reliefs(sm,result,main,edges,auto_gaps,parameters)
         return result,faces
-    execute=_isolated(sm.SMBendWall.execute,smBend=controlled)
+    execute=_isolated(sm.SMBendWall.execute,smBend=controlled,SheetMetalTools=sm.SheetMetalTools)
     execute(obj.Proxy,target)

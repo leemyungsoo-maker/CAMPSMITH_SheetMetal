@@ -57,7 +57,8 @@ def flange_offset_endpoints(obj,world=True,purpose="current"):
     Read the native prepared edges (including inside-offset slice orientation
     and multi-edge trimming) used by smMakeFace, where gap1/extend1 are A.
     """
-    sm=upstream()
+    from .flange_solver import flange_native
+    sm=flange_native(upstream())
     base,names=obj.baseObject
     if base is None or not names:return []
     shape=base.Shape.copy()

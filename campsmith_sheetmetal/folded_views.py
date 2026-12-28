@@ -115,10 +115,11 @@ def clean_edges(visible,hidden):
                         dst.append(Part.Arc(p(a),p((a+b)/2),p(b)).toShape())
     return result
 
-def _tangent_edges(shape):
+def _tangent_edges(shape, retain=()):
     """Detect G1 even on imported/generated BReps missing OCC regularity tags."""
     smooth=[]
-    for e in shape.Edges:
+    for i,e in enumerate(shape.Edges):
+        if i in retain:continue
         faces=shape.ancestorsOfType(e,Part.Face)
         if len(faces)!=2 or e.Length<=TOL:continue
         try:
@@ -184,7 +185,7 @@ def _project_sharp_edges(edges):
     return projected
 
 
-def project_hlr(shape):
+def project_hlr(shape,thickness=None):
     # Get the original 3D segments of each sharp HLR category before
     # projection. Generated R0 bends can be geometrically tangent but lack
     # OCC continuity flags. Dropping their 2D lines alone would also drop
@@ -195,11 +196,42 @@ def project_hlr(shape):
     algo.update()
     algo.hide()
     hlr=Part.HLRBRep.HLRToShape(algo)
-    tangents=_tangent_edges(shape)
+    contacts={}
+    if thickness is not None:
+        from .engine import flange_corner_contacts
+        contacts=flange_corner_contacts(shape,thickness)
+    seam_edges=[shape.Edges[i] for i in contacts]
+    # Include the thickness-wide seam across the top edge of the two
+    # contacting panels, when it survives as a coplanar BRep edge.
+    for i,edge in enumerate(shape.Edges):
+        if i in contacts or edge.Curve.TypeId!='Part::GeomLine' or thickness is None:
+            continue
+        if abs(edge.Length-thickness)>1e-5:continue
+        adjacent=shape.ancestorsOfType(edge,Part.Face)
+        if len(adjacent)!=2 or any(f.Surface.TypeId!='Part::GeomPlane' for f in adjacent):
+            continue
+        if adjacent[0].normalAt(0,0).normalize().dot(adjacent[1].normalAt(0,0).normalize())<1-1e-7:
+            continue
+        for j,(wall,_,_) in contacts.items():
+            seam=shape.Edges[j]
+            n=shape.Faces[wall].normalAt(0,0).normalize()
+            if abs(edge.Curve.Direction.normalize().dot(n))<1-1e-7:continue
+            if any((a.Point-b.Point).Length<=1e-5 for a in edge.Vertexes for b in seam.Vertexes):
+                seam_edges.append(edge)
+                break
+    retain={i for i,e in enumerate(shape.Edges) if any(e.isSame(s) for s in seam_edges)}
+    tangents=_tangent_edges(shape,retain)
+    seam_boxes=[(e,e.BoundBox) for e in seam_edges]
     def sharp(visible):
         # HLRBRep_Sharp = 5; extract in 3D to preserve occlusion category.
         edges=hlr.compoundOfEdges(5,visible,True).Edges
         kept=[e for e in edges if e.Length>TOL and not _on_tangent(e,tangents)]
+        # Some BReps flag coplanar contact seams as regularity edges rather
+        # than sharp. Include only verified contact seams of those categories.
+        for category in (2,3):
+            if seam_boxes:
+                kept.extend(e for e in hlr.compoundOfEdges(category,visible,True).Edges
+                            if e.Length>TOL and _on_tangent(e,seam_boxes))
         # Project retained edges alone so a hidden edge stays hidden even
         # when its tangent foreground counterpart has been removed.
         return _project_sharp_edges(kept)
@@ -209,7 +241,7 @@ def project_hlr(shape):
     if not visible:raise ValueError('Folded view has no visible outline.')
     return visible,hidden
 
-def folded_view_geometry(shape,flat,frame,spacing):
+def folded_view_geometry(shape,flat,frame,spacing,thickness=None):
     if not math.isfinite(spacing) or spacing<=0:
         raise ValueError('View spacing must be positive.')
     aligned=shape.transformed(frame,True)
@@ -221,7 +253,7 @@ def folded_view_geometry(shape,flat,frame,spacing):
     out_v=[];out_h=[]
     for name,axis,angle in specs:
         rotate=App.Placement(V(),App.Rotation(axis,angle)).toMatrix()
-        visible,hidden=project_hlr(aligned.transformed(rotate,True))
+        visible,hidden=project_hlr(aligned.transformed(rotate,True),thickness)
         boxes=[e.BoundBox for e in visible+hidden]
         xmin=min(b.XMin for b in boxes); xmax=max(b.XMax for b in boxes)
         ymin=min(b.YMin for b in boxes); ymax=max(b.YMax for b in boxes)

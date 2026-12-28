@@ -144,7 +144,7 @@ class NominalUnfoldFeature:
             visible,hidden=[],[]
             if enabled:
                 from .folded_views import folded_view_geometry
-                visible,hidden=folded_view_geometry(source.Shape,flat,result[4],float(obj.ViewSpacing.Value))
+                visible,hidden=folded_view_geometry(source.Shape,flat,result[4],float(obj.ViewSpacing.Value),thickness)
             for (name,*_),geometries in zip(SKETCH_SPECS,(cut,up,down,labels)):
                 sketch=getattr(obj,name,None)
                 if sketch is None:

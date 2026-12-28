@@ -895,6 +895,70 @@ def _outer_bend_faces(faces, graph):
 
 
 
+def flange_corner_contacts(shape, thickness, graph=None):
+    """Recognize a flush lap/butt corner where the kernel fused touching walls.
+
+    A narrow planar end cap of one bent wall continues the exterior surface of
+    another bent wall. Its seam and opposite boundary are parallel, separated
+    by exactly one sheet thickness. Unlike an ordinary coplanar split or a
+    smooth fillet, the cap belongs to a different, perpendicular bent panel.
+    Return {edge_index: (wall_face, cap_face, extended_wall_face)}.
+    """
+    if thickness <= tol:
+        return {}
+    faces, edges = shape.Faces, shape.Edges
+    graph = _tangent_graph(shape) if graph is None else graph
+    outer = _outer_bend_faces(faces, graph)
+    panels = {p for neighbors in outer.values() for p in neighbors}
+    if len(panels) < 3:
+        return {}
+    index = {f.hashCode(): i for i, f in enumerate(faces)}
+    contacts = {}
+    for wall in panels:
+        for cap, ei in graph[wall].items():
+            if cap in panels or faces[cap].Surface.TypeId != "Part::GeomPlane":
+                continue
+            seam = edges[ei]
+            if seam.Curve.TypeId != "Part::GeomLine" or seam.Length <= tol:
+                continue
+            normal = faces[wall].normalAt(0,0).normalize()
+            if normal.dot(faces[cap].normalAt(0,0).normalize()) < 1-1e-7:
+                continue
+            side = seam.Curve.Direction.normalize().cross(normal).normalize()
+            low, high = _axial_interval(faces[cap], side)
+            if abs(high-low-thickness)>fuzz or abs(faces[cap].Area-seam.Length*thickness)>fuzz*max(1.,seam.Length):
+                continue
+            for end in faces[cap].Edges:
+                if end.Curve.TypeId!="Part::GeomLine" or not _parallel(end.Curve.Direction,seam.Curve.Direction):
+                    continue
+                if abs(end.Length-seam.Length)>fuzz or abs(abs(side.dot(end.CenterOfMass-seam.CenterOfMass))-thickness)>fuzz:
+                    continue
+                for adjacent in shape.ancestorsOfType(end,Part.Face):
+                    owner=index[adjacent.hashCode()]
+                    if owner==wall or owner not in panels:
+                        continue
+                    other=faces[owner].normalAt(0,0).normalize()
+                    if abs(normal.dot(other))>1e-7 or abs(abs(other.dot(side))-1)>1e-7:
+                        continue
+                    # The physical panels have opposite skins one thickness
+                    # away. These tests rule out arbitrary split faces.
+                    def opposite_panel(i):
+                        f=faces[i]
+                        n=f.normalAt(0,0).normalize()
+                        for g in faces:
+                            if g.Surface.TypeId!="Part::GeomPlane" or not _opposite_planes(f,g,thickness):
+                                continue
+                            try:
+                                if f.common(g.translated(n*thickness)).Area >= .9*min(f.Area,g.Area) and min(f.Area,g.Area)>tol:
+                                    return True
+                            except Exception:
+                                pass
+                        return False
+                    if opposite_panel(wall) and opposite_panel(owner):
+                        contacts[ei]=(wall,cap,owner)
+    return contacts
+
+
 def _cut_wall_on_skin(shape, faces, index, cylinder_index, skin, thickness):
     """A round cut edge is an extrusion through the sheet thickness, not
     a bend. Verify both circular end edges meet opposite planar skins
@@ -938,6 +1002,10 @@ def development_graph(shape, root, thickness):
     edges = shape.Edges
     index = {f.hashCode():i for i,f in enumerate(faces)}
     graph = _tangent_graph(shape)
+    contacts=flange_corner_contacts(shape,thickness,graph)
+    for wall,cap,_ in contacts.values():
+        graph[wall].pop(cap,None)
+        graph[cap].pop(wall,None)
     outer = _outer_bend_faces(faces, graph)
     initial_skin=_connected_graph(graph,root)
     # Rounded profile corners often have two tangent thickness-side planes.
@@ -1189,6 +1257,29 @@ def flatten(shape, face_number, return_frame=False):
     thickness = _development_thickness(shape, chosen_index)
     try:
         lines,bends,thickness,graph = unfold_skin(shape, chosen_index, calculator, thickness)
+        contacts=flange_corner_contacts(shape,thickness)
+        owners={owner for _,_,owner in contacts.values()}
+        if owners and not owners.issubset(graph):
+            # Inside skins of contacting flanges omit the fused extensions.
+            # Switch only to a geometrically matching opposite root whose
+            # complete skin contains all verified extended outside panels.
+            normal=chosen.normalAt(0,0).normalize()
+            candidates=[]
+            for i,other in enumerate(faces):
+                if other.Surface.TypeId!="Part::GeomPlane" or not _opposite_planes(chosen,other,thickness):
+                    continue
+                try:
+                    if chosen.common(other.translated(normal*thickness)).Area < .95*min(chosen.Area,other.Area):
+                        continue
+                    data=unfold_skin(shape,i,calculator,thickness)
+                    if owners.issubset(data[3]):
+                        candidates.append((other,data))
+                except (ValueError,RuntimeError):
+                    continue
+            if len(candidates)!=1:
+                raise ValueError("Contacting flange corners: cannot uniquely recover the extended sheet skin. Select a different planar face.")
+            other,(lines,bends,thickness,graph)=candidates[0]
+            lines,bends=rebase_nominal_inside_outline(lines,bends,chosen,other,thickness)
     except IncompleteDevelopmentError as error:
         # When the folded legs touch, their hidden inner skins are fused.
         # A visible inner base face need not have the same area as its intact

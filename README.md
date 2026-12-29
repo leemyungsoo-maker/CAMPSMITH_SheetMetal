@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.9**
+**Version 0.5.10**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -90,7 +90,7 @@ The radius is fixed at zero; no radius or K-factor input is needed. Position is 
 
 1. Use **Create Body** to make a separate master Body (for example, Rivet Holes). Use **Create Sketch** to draw closed profiles, e.g. circles, slots or rectangles, at the actual position of the holes.
 2. Close sketch editing. Ctrl-select the master sketch in the tree and the target Bodies (or their solid faces) in any order. Do not select the master Body as a target.
-3. Click **Multi-Body Pocket**. Each selected Body receives a native ShapeBinder linked to the master sketch and a native Part Design Pocket. The default is **Through all, Symmetric**, so selected Bodies on either side of the sketch plane are cut. Only selected Bodies are affected. New Pocket features retain the previous Tip’s overall color, transparency, edge colors and applicable display settings.
+3. Click **Multi-Body Pocket**. Each selected Body receives a native ShapeBinder linked to the master sketch and a native Part Design Pocket. The default is **Through all, Symmetric**, so selected Bodies on either side of the sketch plane are cut. Only selected Bodies are affected. New Pocket features retain the previous Tip’s overall color, transparency, edge colors and applicable display settings. **Refine is off** so coplanar flange contact seams are preserved. For existing Pocket features created with Refine on, switch Refine to false in each affected feature and recompute; check downstream face references if topology changes.
 4. Edit the original master sketch to change the location, size or number of holes, and recompute. Each linked Pocket updates independently. Existing Nominal Unfold features referencing the affected Bodies also update; if a change alters the reference face topology, reselect that face as necessary.
 5. Each target must have a valid single-solid Tip and intersect the cutting profile. A failed cut during creation cancels the whole batch. Bodies remain separate. Undo/redo groups creation into one operation.
 
@@ -132,6 +132,10 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.10
+
+- Multi-Body Pocket now creates native Pockets with Refine off to preserve flush-contact flange seams, covering extensions and nominal reliefs in the unfolded profile. Existing Pocket features are not changed automatically.
 
 ## Changes in v0.5.9
 

@@ -189,6 +189,11 @@ def create_multi_pocket(sketch,targets):
             pocket.Label=sketch.Label+" - Pocket"
             pocket.Profile=binder
             _through_all(pocket)
+            # Refining a sheet-metal solid merges coincident planar faces
+            # across flush flange contacts. Nominal Unfold needs those seams
+            # to distinguish the covering and covered flange extensions.
+            # Native Pocket remains parametric; do not change global settings.
+            if "Refine" in pocket.PropertiesList:pocket.Refine=False
             doc.recompute()
             if pocket.BaseFeature!=tip or body.Tip!=pocket:
                 raise ValueError("Pocket did not use the current solid Tip of "+body.Label+".")

@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.9
+CAMPSMITH Sheet Metal — v0.5.10
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -138,6 +138,9 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
    기본값은 Through all, Symmetric(스케치 평면 양방향 모두 관통)입니다.
    다른 Body는 변경하지 않으며 각 대상은 독립 솔리드로 유지됩니다.
    기존 Tip의 전체 색상, 투명도, 선 색상 및 지원되는 표시 설정도 유지합니다.
+   Refine은 OFF로 생성해 덮는 플랜지의 접촉 경계를 보존합니다. 기존
+   Pocket은 필요 시 각각 Refine을 False로 변경해 재계산하고 이후
+   피처의 면 참조 및 전개도를 확인하세요.
 4. 이후 원본 기준 스케치의 구멍 위치나 크기, 개수를 수정하면 각 Pocket이
    연동 갱신됩니다. 해당 Body의 Nominal Unfold도 연동됩니다.
    형상 구조가 바뀌어 기준면 식별이 달라졌다면 기준면을 다시 지정하세요.
@@ -251,6 +254,10 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.10 변경 사항]
+- Multi-Body Pocket의 Refine 기본값을 OFF로 설정해 접촉한 플랜지 경계와
+  연장부 및 Nominal Unfold의 릴리프를 보존. 기존 Pocket은 자동 변경하지 않음.
 
 [v0.5.9 변경 사항]
 - Sketcher 편집 중 Hole Pattern 아이콘이 비활성화되던 문제 수정.

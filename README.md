@@ -4,12 +4,13 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.7**
+**Version 0.5.8**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
 ## Features
 
+- **Hole Pattern (Sketcher):** create constrained equal-diameter circular holes from a line, closed quadrilateral or full circle in an editable sketch.
 - **Multi-Body Pocket:** cut several independent Bodies using one shared master sketch, with linked native Pockets and automatic updates.
 - **Create Body / Create Sketch:** native Part Design commands available directly in the CAMPSMITH toolbar.
 - **Flange:** native SheetMetal Make Wall solver, with CAMPSMITH defaults (R0, Auto Miter off, Round relief, width/depth 1 mm, Relief Cuts off).
@@ -77,11 +78,19 @@ The command cuts a quarter-arc wedge bounded by the selected edge length rather 
 
 The radius is fixed at zero; no radius or K-factor input is needed. Position is fixed to Intersection of Planes: at zero nominal bend width all bend-line positions coincide. The source face and sketch links remain editable in the feature's Data properties. No existing SheetMetal commands or defaults are modified.
 
+## Hole Pattern (Sketcher)
+
+1. Edit a sketch and select **one straight line**, **four connected straight sides** of a simple quadrilateral, or **one full circle**. Click **Hole Pattern** in the **CAMPSMITH Sketch Tools** toolbar in Sketcher. No modification of native Sketcher files or preferences is required.
+2. The dialog detects the selection. Enter Quantity and Diameter. For a line, Quantity includes the two endpoints; Exclude both ends leaves Quantity minus two internal holes. For a full circle, Start angle sets the first hole direction and the others are evenly spaced by angle.
+3. For a quadrilateral, Quantity is the total corner-inclusive hole count. Enter an even number (at least 4); for four equal sides use a multiple of 4. The total is allocated to the four sides in proportion to their lengths, preserving the same division count for equal-length sides. Each side is individually equally divided, so different-length sides can have slightly different pitch. Each corner receives exactly one circle. Open, crossed and degenerate guides are rejected.
+4. The selected guide becomes construction geometry; the original guide and its dimensions are retained. Equal-length construction segments (or radial construction lines with angles) constrain the hole centers. The circles are ordinary closed geometry, all with Equal constraints and one driving Diameter. Edit the original guide length or diameter, a segment pitch (if not already constrained by the overall length), or circular Start angle to update the pattern. Quantity is fixed at creation; delete and recreate the pattern to change the count. A large resize may require checking hole clearance again.
+5. The tool rejects initially overlapping/touching holes and circles overlapping existing circles. The result is native Sketcher geometry and can be used by normal Pocket or Multi-Body Pocket. No script is needed to recompute the sketch.
+
 ## Multi-Body Pocket
 
 1. Use **Create Body** to make a separate master Body (for example, Rivet Holes). Use **Create Sketch** to draw closed profiles, e.g. circles, slots or rectangles, at the actual position of the holes.
 2. Close sketch editing. Ctrl-select the master sketch in the tree and the target Bodies (or their solid faces) in any order. Do not select the master Body as a target.
-3. Click **Multi-Body Pocket**. Each selected Body receives a native ShapeBinder linked to the master sketch and a native Part Design Pocket. The default is **Through all, Symmetric**, so selected Bodies on either side of the sketch plane are cut. Only selected Bodies are affected.
+3. Click **Multi-Body Pocket**. Each selected Body receives a native ShapeBinder linked to the master sketch and a native Part Design Pocket. The default is **Through all, Symmetric**, so selected Bodies on either side of the sketch plane are cut. Only selected Bodies are affected. New Pocket features retain the previous Tip’s overall color, transparency, edge colors and applicable display settings.
 4. Edit the original master sketch to change the location, size or number of holes, and recompute. Each linked Pocket updates independently. Existing Nominal Unfold features referencing the affected Bodies also update; if a change alters the reference face topology, reselect that face as necessary.
 5. Each target must have a valid single-solid Tip and intersect the cutting profile. A failed cut during creation cancels the whole batch. Bodies remain separate. Undo/redo groups creation into one operation.
 
@@ -123,6 +132,12 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.8
+
+- Added Hole Pattern to the Sketcher workbench using a dedicated CAMPSMITH toolbar. Native line, quadrilateral and circular arrays, with editable dimensions and shared hole diameter.
+- Quadrilateral arrays allocate an even total quantity by perimeter and retain one circle at each corner. Equal side lengths share the same number of divisions.
+- Multi-Body Pocket inherits each target's previous Tip appearance (uniform material/color and supported view properties). Per-face coloring is not remapped after topology changes.
 
 ## Changes in v0.5.7
 

@@ -103,6 +103,36 @@ def _restore_visibility(doc,snapshot):
             obj.ViewObject.Visibility=snapshot[n]
 
 
+def _remember_appearance(obj):
+    # Capture the actual visible Tip before newObject() changes the Body Tip.
+    # Copy the uniform material rather than face-indexed colors, since Pocket
+    # changes topology and the previous face indices no longer correspond.
+    if not App.GuiUp:return {}
+    view=obj.ViewObject
+    if view is None:return {}
+    result={}
+    for prop in ("ShapeColor","ShapeAppearance","LineColor","PointColor","Transparency",
+                 "DisplayMode","LineWidth","PointSize","DrawStyle","Lighting"):
+        try:
+            value=getattr(view,prop)
+            if prop=="ShapeAppearance":
+                if len(value)!=1:continue
+                value=tuple(value)
+            result[prop]=value
+        except (AttributeError,RuntimeError):pass
+    return result
+
+
+def _restore_appearance(obj,appearance):
+    if not App.GuiUp or obj.ViewObject is None:return
+    for prop,value in appearance.items():
+        try:setattr(obj.ViewObject,prop,value)
+        except (AttributeError,RuntimeError,TypeError,ValueError):
+            # Different FreeCAD versions expose different optional display
+            # properties; an unavailable one must not prevent valid cutting.
+            pass
+
+
 def _pending_transaction(doc):
     value=getattr(doc,"HasPendingTransaction",False)
     return bool(value() if callable(value) else value)
@@ -136,6 +166,7 @@ def create_multi_pocket(sketch,targets):
         plans.append((body,tip,float(tip.Shape.Volume)))
     affected=[sketch]+targets+[p[1] for p in plans]
     visibility=_remember_visibility(affected)
+    appearances={tip.Name:_remember_appearance(tip) for _,tip,_ in plans}
     created=[]
     result=[]
     begun=False
@@ -169,6 +200,7 @@ def create_multi_pocket(sketch,targets):
             if App.GuiUp:
                 # Native Pocket features remain independent; keep the target
                 # Body's original show/hide flag, hide its inputs.
+                _restore_appearance(pocket,appearances[tip.Name])
                 tip.ViewObject.Visibility=False
                 binder.ViewObject.Visibility=False
                 pocket.ViewObject.Visibility=visibility.get(body.Name,True)

@@ -16,3 +16,7 @@ except AttributeError:
     _csm_workbench_base = Workbench
 
 register_workbench(_csm_workbench_base)
+
+# Hole Pattern is a native Sketcher tool; register before Sketcher first opens.
+from campsmith_sheetmetal.hole_pattern_command import register as _csm_register_hole_pattern
+_csm_register_hole_pattern()

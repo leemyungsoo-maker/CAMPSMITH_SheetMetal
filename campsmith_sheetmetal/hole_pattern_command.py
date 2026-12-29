@@ -115,6 +115,9 @@ class HolePatternCommand:
     def GetResources(self):
         return {"Pixmap":str(Path(__file__).resolve().parent/"icons"/"hole-pattern.svg"),
                 "MenuText":"Hole Pattern",
+                # Sketcher task dialogs disallow normal document-altering
+                # commands. This command is explicitly scoped to sketch edit.
+                "CmdType":"ForEdit AlterDoc AlterSelection",
                 "ToolTip":"In a sketch, select one straight line, four connected straight sides, or one full circle. Create equal-diameter, constrained holes along the selected guide."}
 
     def IsActive(self):

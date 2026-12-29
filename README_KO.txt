@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.8
+CAMPSMITH Sheet Metal — v0.5.9
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -251,6 +251,9 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.9 변경 사항]
+- Sketcher 편집 중 Hole Pattern 아이콘이 비활성화되던 문제 수정.
 
 [v0.5.8 변경 사항]
 - Sketcher의 CAMPSMITH Sketch Tools 툴바에 Hole Pattern 추가.

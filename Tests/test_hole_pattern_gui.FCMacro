@@ -1,0 +1,54 @@
+"""Run as a macro with CAMPSMITH installed in FreeCAD GUI.
+Tests the actual Sketcher QAction after FreeCAD's idle command update.
+Creates and closes only a temporary document.
+"""
+import FreeCAD as App
+import FreeCADGui as Gui
+import Part
+from PySide import QtCore, QtWidgets
+from campsmith_sheetmetal.hole_pattern_command import register, TOOLBAR, HolePatternDialog
+
+register()
+Gui.activateWorkbench("SketcherWorkbench")
+Gui.updateGui()
+doc = App.newDocument("CSMHolePatternGuiTest")
+body = doc.addObject("PartDesign::Body", "Body")
+sketch = body.newObject("Sketcher::SketchObject", "Sketch")
+sketch.addGeometry(Part.LineSegment(App.Vector(10,10,0), App.Vector(100,10,0)), False)
+doc.recompute()
+Gui.activeDocument().setEdit(sketch.Name)
+Gui.updateGui()
+
+def action():
+    return next(a for b in Gui.getMainWindow().findChildren(QtWidgets.QToolBar)
+                if b.objectName()==TOOLBAR for a in b.actions())
+
+def finish():
+    if Gui.activeDocument() and App.ActiveDocument==doc:
+        Gui.activeDocument().resetEdit()
+    App.closeDocument(doc.Name)
+
+def phase2():
+    try:
+        assert action().isEnabled(), "Hole Pattern toolbar button stayed disabled"
+        def accept_dialog():
+            modal = QtWidgets.QApplication.activeModalWidget()
+            if isinstance(modal, HolePatternDialog):
+                modal.accept()
+        QtCore.QTimer.singleShot(100, accept_dialog)
+        action().trigger()
+        assert len(sketch.Shape.Edges)==6 and sketch.solve()==0
+        App.Console.PrintMessage("Hole Pattern GUI activation regression passed.\n")
+    finally:
+        finish()
+
+def phase1():
+    try:
+        assert not action().isEnabled(), "No guide selected"
+        Gui.Selection.addSelection(sketch, "Edge1")
+        QtCore.QTimer.singleShot(500, phase2)
+    except Exception:
+        finish()
+        raise
+
+QtCore.QTimer.singleShot(500, phase1)

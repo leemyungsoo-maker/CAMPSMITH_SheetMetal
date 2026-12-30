@@ -37,7 +37,18 @@ class _ReliefDisabled:
 
 class FlangeFeature:
     def __init__(self,obj,base,edges,reference=None,check_reference=False):
-        upstream().SMBendWall.__init__(self,obj,base,edges,reference,check_reference)
+        # Native Make Wall reads globally remembered settings in __init__.
+        # Use an isolated constructor so CAMPSMITH never inherits or changes
+        # the user's SheetMetal defaults, including an R0-incompatible position.
+        from .flange_solver import _isolated,_NativeAdapter
+        sm=upstream()
+        local_tools=_NativeAdapter(sm.SheetMetalTools,taskRestoreDefaults=lambda *a,**kw:None)
+        init=_isolated(sm.SMBendWall.__init__,SheetMetalTools=local_tools)
+        init(self,obj,base,edges,reference,check_reference)
+        obj.BendType="Material Outside"
+        obj.LengthSpec="Leg"
+        obj.angle=90.
+        obj.kfactor=.4
         obj.radius=0.
         obj.AutoMiter=False
         obj.reliefType="Round"

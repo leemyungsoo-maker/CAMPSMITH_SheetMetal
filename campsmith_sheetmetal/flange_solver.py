@@ -189,13 +189,20 @@ def execute_flange(sm,obj,target):
     # are supplied by native execute. Bind defaults to keep a clear API check.
     import inspect
     signature=inspect.signature(sm.smBend)
-    required={"selFaceNames","MainObject","gap1","gap2","minReliefgap","reliefW",
+    required={"bendR","BendType","selFaceNames","MainObject","gap1","gap2","minReliefgap","reliefW",
               "reliefD","UseReliefFactor","ReliefFactor","reliefType","automiter"}
     if not required.issubset(signature.parameters):
         raise ValueError("Installed SheetMetal bend API is incompatible with CAMPSMITH Flange.")
     def controlled(*args,**kwargs):
         bound=signature.bind(*args,**kwargs);bound.apply_defaults()
         parameters=bound.arguments
+        # Zero radius makes Thickness Outside and Material Outside identical
+        # geometrically. Native Thickness Outside nevertheless requests an
+        # inward cut extruded by -offset=0, which OCC rejects. Normalize only
+        # the effective solver argument; preserve the stored wall position
+        # and restore its ordinary positive-radius meaning on recompute.
+        if parameters["BendType"]=="Thickness Outside" and parameters["bendR"]==0.:
+            parameters["BendType"]="Material Outside"
         captured={}
         def prepare(names,shape,radius,angle,flip,offset,g1,g2):
             if align:
@@ -209,7 +216,7 @@ def execute_flange(sm,obj,target):
             captured["auto_gaps"]=(data[2],data[3])
             return data
         native=_isolated(sm.smBend,getBendetail=prepare,smMiter=miter)
-        result,faces=native(*args,**kwargs)
+        result,faces=native(*bound.args,**bound.kwargs)
         if all_relief:
             main=captured.get("main",[])
             edges=captured.get("edges",[])

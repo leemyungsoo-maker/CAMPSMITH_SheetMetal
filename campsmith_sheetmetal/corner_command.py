@@ -120,11 +120,13 @@ class CornerRoundTaskPanel:
             _set_visibility(self.preview,True)
             self.doc.recompute()
             self.valid=True
+            self.form.status.setStyleSheet("")
             self.form.status.setText("Preview ready")
             return True
         except Exception as exc:
             if self.preview is not None:_set_visibility(self.preview,False)
             self.restore_visibility()
+            self.form.status.setStyleSheet("color: #e53935;")
             self.form.status.setText(str(exc))
             return False
 

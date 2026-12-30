@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.10**
+**Version 0.5.11**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -29,7 +29,7 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 
 ## Installation
 
-FreeCAD 1.0 has been used for kernel and GUI development tests, and FreeCAD 26.3 on Windows for interactive use during development. Other versions and platforms are not guaranteed. No extra Python packages are required. **Flange requires the separate SheetMetal add-on** (tested with the v0.8.31 API). The other commands do not require it.
+FreeCAD 1.0 has been used for kernel and GUI development tests, and FreeCAD 26.3 on Windows for interactive use during development. Other versions and platforms are not guaranteed. No extra Python packages are required. **Flange requires the separate SheetMetal add-on** (tested with the v0.8.31 and v0.8.32 APIs). The other commands do not require it.
 
 ### FreeCAD Addon Manager (custom repository)
 
@@ -53,7 +53,7 @@ If replacing a manual installation, back up and remove the old workbench folder 
 ## Flange
 
 1. Select one or more edges on the same sheet (current Body Tip or a Part solid), then click **Flange**. Optionally select a native offset/angle reference.
-2. The native SheetMetal Flange properties panel opens with live recompute. Defaults: Bend Radius 0 mm, Auto Miter off, Relief Cuts off, Round, Width 1 mm, Depth 1 mm.
+2. The native SheetMetal Flange properties panel opens with live recompute. Independent defaults: Bend Radius 0 mm, Material Outside, Leg length, 90° angle, K-factor 0.4, Auto Miter off, Relief Cuts off, Round, Width 1 mm, Depth 1 mm. Thickness Outside is supported at R0 and has the same geometry as Material Outside; its stored setting is retained if the radius later changes.
 3. In **Offsets**, check **Relief Cuts** to enable reliefs. **Relief at zero/small gaps** (on for new Flanges) additionally cuts eligible parent-sheet material at ends with a gap at or below the native minimum; it does not change the gap or cut a touching cover flange. Unchecking Relief Cuts disables cuts without clearing width/depth.
 4. The Offsets tab displays enlarged temporary blue A and orange B markers. **Align A/B directions** (on for new Flanges) uses the first selected edge in each parallel family to align both the actual Gap/Extend geometry and markers. Turn off to use native independent directions; then with certain negative offsets, click a Gap or Extend field to see its direction. Markers follow the model in 3D and disappear when leaving Offsets or closing the task panel. Existing Flanges keep both new options off to preserve their geometry; enable them explicitly when editing.
 5. Confirm to create a linked Flange feature. Double-click to edit. Each Flange retains its own Relief Cuts setting; no original SheetMetal defaults are changed.
@@ -132,6 +132,12 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.11
+
+- Fixed zero-radius Thickness Outside flanges by using the geometrically equivalent Material Outside solver path without changing the stored wall position. Positive-radius behavior is unchanged.
+- New Flanges use independent CAMPSMITH defaults, not the remembered SheetMetal preferences. Saved feature settings are preserved.
+- Corner Round preview errors are displayed in red; successful preview messages use the normal text color.
 
 ## Changes in v0.5.10
 

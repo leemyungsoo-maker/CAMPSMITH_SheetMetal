@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.10
+CAMPSMITH Sheet Metal — v0.5.11
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -35,10 +35,12 @@ FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 
 [Flange — 플랜지]
 Flange 명령은 별도로 설치된 SheetMetal의 Make Wall 계산 및 작업 패널을
-사용합니다 (v0.8.31 API 테스트). 다른 명령은 독립적으로 작동합니다.
+사용합니다 (v0.8.31 및 v0.8.32 API 테스트). 다른 명령은 독립적으로 작동합니다.
 1. 동일 판재의 모서리 하나 이상을 선택하고 Flange를 실행합니다.
-2. 기본값: Bend Radius 0.0, Auto Miter OFF, Relief Cuts OFF,
-   Round, Width 1.0 mm, Depth 1.0 mm.
+2. 독립 기본값: Bend Radius 0.0, Material Outside, Leg, 각도 90도,
+   K-factor 0.4, Auto Miter OFF, Relief Cuts OFF, Round, Width/Depth 1.0 mm.
+   R0에서 Thickness Outside는 Material Outside와 동일하게 계산되며,
+   피처에 저장된 Wall Position은 유지됩니다.
 3. Offsets 탭의 Relief Cuts 그룹 체크박스로 릴리프를 켜고 끕니다.
    OFF로 바꾸어도 폭과 깊이는 유지됩니다. Relief at zero/small gaps
    (새 피처 기본 ON)를 켜면 Gap 0 또는 최소 Gap 이하에서도 가능한
@@ -254,6 +256,12 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.11 변경 사항]
+- R0 Thickness Outside를 동일 형상의 Material Outside 경로로 계산하여 오류 수정.
+  선택한 Wall Position 속성 유지. 양수 반지름의 기존 계산 방식 유지.
+- 기존 SheetMetal의 기억된 설정과 새 Flange의 기본값 분리. 저장된 피처 설정 유지.
+- Corner Round 미리보기 오류 메시지를 빨간색으로 표시.
 
 [v0.5.10 변경 사항]
 - Multi-Body Pocket의 Refine 기본값을 OFF로 설정해 접촉한 플랜지 경계와

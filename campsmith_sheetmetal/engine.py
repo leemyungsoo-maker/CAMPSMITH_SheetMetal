@@ -1382,6 +1382,10 @@ def unfold_skin(shape, root, calculator, thickness=None, recovered=None):
             alignment,transform,uv=compute_unbend_transform(face,joint,thickness,calculator)
             cut,bend=unroll_cylinder(face,uv,calculator,thickness,seams)
             projected.extend(e.transformed(before*alignment) for e in cut)
+            # Store axial coordinates for a later zero-width slit annotation.
+            axis=face.Surface.Axis.normalize()
+            bend.axial_start=alignment.multVec(bend.line.valueAt(bend.line.FirstParameter)).dot(axis)
+            bend.axial_end=alignment.multVec(bend.line.valueAt(bend.line.LastParameter)).dot(axis)
             bend.line=bend.line.transformed(before*alignment)
             bend.physical_face=face
             bendinfos.append(bend)
@@ -1394,6 +1398,9 @@ def unfold_skin(shape, root, calculator, thickness=None, recovered=None):
                     transform,angle=sharp_unbend_transform(faces[parent],face,joint)
                     bend=BendInfo(joint.transformed(before),angle,0.0)
                     bend.physical_face=faces[sharp[j]]
+                    axis=bend.physical_face.Surface.Axis.normalize()
+                    bend.axial_start=joint.valueAt(joint.FirstParameter).dot(axis)
+                    bend.axial_end=joint.valueAt(joint.LastParameter).dot(axis)
                     bendinfos.append(bend)
                     after=before*transform
             if i>=physical_count:
@@ -1540,9 +1547,14 @@ def flatten(shape, face_number, return_frame=False):
     zmin=min(e.BoundBox.ZMin for e in aligned)
     shift=Vector(-xmin,-ymin,-zmin)
     transformed=[e.translated(shift) for e in aligned]
-    flat=make_planar_face(transformed)
     for bend in bends:
         bend.line=bend.line.transformed(align).translated(shift)
+    if bends:
+        from .slit_geometry import normalize_collapsed
+        flat,cuts=normalize_collapsed(transformed,bends,make_planar_face)
+        bends[0].collapsed_cuts=cuts
+    else:
+        flat=make_planar_face(transformed)
     if return_frame:
         # Exactly the same rigid frame as the developed outline, including
         # its translation to the XY origin. Orthographic views share it.

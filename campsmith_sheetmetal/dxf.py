@@ -25,6 +25,7 @@ def label_layout(a,b,angle,height):
 class Writer:
     def __init__(self):
         self.pairs=[]
+        self.records=[];self.styles=[];self.blocks=[];self.dim_count=0
         # Standard, complete R2000 database created by ezdxf.  The bundled
         # template avoids any third-party runtime dependency in FreeCAD.
         self.template=Path(__file__).with_name("dxf_template.dxf").read_text(encoding="ascii").splitlines()
@@ -83,13 +84,66 @@ class Writer:
         self.put(100,'AcDbText',10,x,20,y,30,0.,40,height,1,text+'%%d',
                  50,rotation,41,1.,7,'STANDARD',72,1,11,x,21,y,31,0.,
                  100,'AcDbText',73,0)
+    def table(self,name):
+        t=self.template
+        start=next(i for i in range(0,len(t)-4,2) if t[i].strip()=="0" and t[i+1]=="TABLE" and t[i+3]==name)
+        end=next(i for i in range(start+4,len(t),2) if t[i].strip()=="0" and t[i+1]=="ENDTAB")
+        handle=next(t[i+1] for i in range(start+4,end,2) if t[i].strip()=="5")
+        count=next(i+1 for i in range(start+4,end,2) if t[i].strip()=="70")
+        return end,handle,count
+
+    def dimstyle(self,settings):
+        t=self.template
+        i=next(i for i in range(0,len(t),2) if t[i].strip()=="2" and t[i+1]=="CSM_DIM")
+        start=i-2
+        while t[start].strip()!="0":start-=2
+        end=next(i for i in range(start+2,len(t),2) if t[i].strip()=="0")
+        name="CSM_DIM_"+str(self.dim_count)
+        settings=dict(settings,**{"105":self.new_handle(),"2":name})
+        for j in range(start,end,2):
+            code=t[j].strip()
+            self.styles.extend([code,str(settings.pop(code,t[j+1]))])
+        for code,value in settings.items():self.styles.extend([code,str(value)])
+        return name
+
+    def block(self,draw):
+        self.dim_count+=1
+        name="*D"+str(self.dim_count)
+        _,table_owner,_=self.table("BLOCK_RECORD")
+        owner=self.new_handle()
+        self.records.extend(["0","BLOCK_RECORD","5",owner,"330",table_owner,"100","AcDbSymbolTableRecord",
+                             "100","AcDbBlockTableRecord","2",name,"70","0","280","1","281","0"])
+        saved=self.pairs,self.owner
+        self.pairs,self.owner=self.blocks,owner
+        self.put(0,"BLOCK",5,self.new_handle(),330,owner,100,"AcDbEntity",8,"0",100,"AcDbBlockBegin",
+                 2,name,70,1,10,0.,20,0.,30,0.,3,name,1,"")
+        draw()
+        self.put(0,"ENDBLK",5,self.new_handle(),330,owner,100,"AcDbEntity",8,"0",100,"AcDbBlockEnd")
+        self.pairs,self.owner=saved
+        return name
+
+    def free_text(self,text,p,height,rotation=0.,align=0,color=2):
+        self.entity("TEXT","Dimension",color=color)
+        self.put(100,"AcDbText",10,float(p.x),20,float(p.y),30,0.,40,float(height),1,text,
+                 50,float(rotation),41,1.,7,"STANDARD",72,align,11,float(p.x),21,float(p.y),31,0.,
+                 100,"AcDbText",73,0)
+
     def finish(self,path):
         t=self.template.copy()
         t[self.seed_index]=format(self.handle,'X')
-        t[self.entity_index:self.entity_index]=self.pairs
+        inserts=[(self.entity_index,self.pairs)]
+        if self.records:
+            for name,records in (("BLOCK_RECORD",self.records),("DIMSTYLE",self.styles)):
+                end,_,count=self.table(name)
+                t[count]=str(int(t[count])+self.dim_count)
+                inserts.append((end,records))
+            start=next(i for i in range(0,len(t)-4,2) if t[i].strip()=="0" and t[i+1]=="SECTION" and t[i+3]=="BLOCKS")
+            end=next(i for i in range(start+4,len(t),2) if t[i].strip()=="0" and t[i+1]=="ENDSEC")
+            inserts.append((end,self.blocks))
+        for i,records in sorted(inserts,reverse=True):t[i:i]=records
         Path(path).write_bytes(('\r\n'.join(t)+'\r\n').encode('ascii'))
 
-def write_dxf(path, cut_edges, bends, label_height, view_edges=(), hidden_edges=()):
+def write_dxf(path, cut_edges, bends, label_height, view_edges=(), hidden_edges=(), annotations=()):
     """bends: iterable of (start point, end point, signed bend angle)."""
     w=Writer()
     for edges,kind,color in ((cut_edges,'CONTINUOUS',None),(view_edges,'CONTINUOUS',None),(hidden_edges,'HIDDEN2',2)):
@@ -105,4 +159,7 @@ def write_dxf(path, cut_edges, bends, label_height, view_edges=(), hidden_edges=
     for a,b,angle in bends:
         w.line(a,b,BEND,'CONTINUOUS' if angle>=0 else 'HIDDEN2')
         w.text(a,b,angle,label_height)
+    if annotations:
+        from .draft_dxf import write_annotations
+        write_annotations(w,annotations)
     w.finish(path)

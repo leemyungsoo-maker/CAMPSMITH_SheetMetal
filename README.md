@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.11**
+**Version 0.5.12**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -21,7 +21,8 @@ CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding 
 - **Automatic updates:** edits to the source model trigger regeneration on document recompute. Double-click the Nominal Unfold feature to adjust relief and label options.
 - **Flat Hem:** supports closed 180° hems with zero inner radius. Nominal development is the sum of the two straight-leg lengths; hem labels are signed +180° / -180°. Open, teardrop and rolled hems are not supported.
 - **Optional tangent relief:** automatic diameter equal to sheet thickness, or one manual diameter D. Ordinary corners use three R=D/2 arcs; the extending side of a recognized flush-contact corner uses R=D. With relief off the extended side retains a square D/2 clearance.
-- **Optional folded views:** four 1:1 orthographic projections of the original folded solid, aligned around the selected-reference-face flat pattern; sharp and silhouette edges plus hidden lines, without tangent seams. Default on for new commands.
+- **Bend Slit:** manufacturing-only cuts along a bend, derived from nearby cutouts or manual distances, without altering the folded solid.
+- **Optional folded views:** individually selectable four 1:1 orthographic projections of the original folded solid, aligned around the selected-reference-face flat pattern; sharp and silhouette edges plus hidden lines, without tangent seams. Default on for new commands.
 - **Export DXF:** R2000, millimetres, 1:1 scale, with structured layers, signed bend lines and editable angle text.
 - Supports selection of either an inside or outside planar reference face, including supported zero-inner-radius (R0) bends. The chosen face determines bend direction.
 
@@ -132,6 +133,13 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.12
+
+- Flange Gap A/B and Extend A/B accept zero or positive values; legacy negative offsets are preserved until edited. Simultaneous positive Gap and Extend now retain the collapsed seam as a single Cut line in Nominal Unfold, including the case with native relief cuts.
+- **Bend Slit:** select a straight edge along the bend, then Ctrl-select one or more internal cutout edges on either adjacent panel. Automatic length projects the entire selected cutout boundary onto the bend axis. Alternatively select just the bend edge and set Start and Length manually. Extend A/B adds length at each end, measured from the selected edge's first endpoint toward its last. Double-click the red overlay feature to edit. The source solid is unchanged; the linked Nominal Unfold uses Cut (one line, no slot width) instead of Bend over the slit. Overlapping slits merge. A slit must leave part of the bend connected. The 3D overlay is a visual indication, not a cut in the solid.
+- Nominal Unfold: select Top, Bottom, Left and Right views individually, with all four on by default. Existing layer structure remains unchanged.
+- Export DXF: Ctrl-select the Nominal Unfold and the Draft Text and Dimension objects to include. The Dimension layer uses ACI 1 (red); dimension geometry is red and dimension text plus independent text uses ACI 2 (yellow). DXF contains editable DIMENSION and TEXT entities. Standard XY-plane linear, radial, diameter and angular dimensions are supported; annotation font remains txt.shx, ASCII with degree/diameter/plus-minus escapes. Non-ASCII text including Hangul is rejected rather than corrupted. Specialized Draft display styles, non-mm units and non-XY annotations are not supported; check output in the target CAD before production.
 
 ## Changes in v0.5.11
 

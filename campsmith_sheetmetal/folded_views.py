@@ -243,7 +243,7 @@ def project_hlr(shape,thickness=None):
     if not visible:raise ValueError('Folded view has no visible outline.')
     return visible,hidden
 
-def folded_view_geometry(shape,flat,frame,spacing,thickness=None):
+def folded_view_geometry(shape,flat,frame,spacing,thickness=None,directions=None):
     if not math.isfinite(spacing) or spacing<=0:
         raise ValueError('View spacing must be positive.')
     aligned=shape.transformed(frame,True)
@@ -254,6 +254,7 @@ def folded_view_geometry(shape,flat,frame,spacing,thickness=None):
            ('Left',V(0,1,0),90),('Right',V(0,1,0),-90)]
     out_v=[];out_h=[]
     for name,axis,angle in specs:
+        if directions is not None and name not in directions:continue
         rotate=App.Placement(V(),App.Rotation(axis,angle)).toMatrix()
         visible,hidden=project_hlr(aligned.transformed(rotate,True),thickness)
         boxes=[e.BoundBox for e in visible+hidden]

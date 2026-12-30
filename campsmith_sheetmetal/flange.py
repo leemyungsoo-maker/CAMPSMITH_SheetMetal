@@ -58,6 +58,7 @@ class FlangeFeature:
         obj.ReliefCuts=False
         obj.AlignABDirections=True
         obj.ReliefAllEnds=True
+        obj.CSMNonnegativeOffsets=True
 
     def addVerifyProperties(self,obj,refAngOffset=None,checkRefFace=False):
         upstream().SMBendWall.addVerifyProperties(self,obj,refAngOffset,checkRefFace)
@@ -74,6 +75,11 @@ class FlangeFeature:
             obj.addProperty("App::PropertyBool","ReliefAllEnds","ParametersRelief",
                             "Add relief at eligible zero/small-gap ends, independently of Gap")
             obj.ReliefAllEnds=False
+        if "CSMNonnegativeOffsets" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyBool","CSMNonnegativeOffsets","CAMPSMITH",
+                            "Restrict new Flanges to nonnegative Gap and Extend values")
+            obj.CSMNonnegativeOffsets=all(getattr(obj,n).Value>=0 for n in ("gap1","gap2","extend1","extend2"))
+            obj.setEditorMode("CSMNonnegativeOffsets",2)
         if "CSMFlange" not in obj.PropertiesList:
             obj.addProperty("App::PropertyBool","CSMFlange","CAMPSMITH","CAMPSMITH Flange")
             obj.CSMFlange=True
@@ -81,6 +87,11 @@ class FlangeFeature:
 
     def execute(self,obj):
         self.addVerifyProperties(obj)
+        negative=any(getattr(obj,n).Value<0 for n in ("gap1","gap2","extend1","extend2"))
+        if obj.CSMNonnegativeOffsets and negative:
+            raise ValueError("Gap and Extend must be zero or positive.")
+        if not negative and not obj.CSMNonnegativeOffsets:
+            obj.CSMNonnegativeOffsets=True
         # Native execute only accesses ordinary properties/Shape of fp on
         # the 0.8.31 API. No changes to the original workbench are needed.
         target=obj if obj.ReliefCuts else _ReliefDisabled(obj)

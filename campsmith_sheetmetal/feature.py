@@ -9,6 +9,7 @@ SKETCH_SPECS=(
     ('BendDownSketch','CSMBendDown','Bend (-)',(0.,.8,.2)),
     ('LabelSketch','CSMBendLabels','Bend Angles',(0.,.8,.2)),
 )
+VIEW_DIRECTIONS=("Top","Bottom","Left","Right")
 VIEW_SPECS=(
     ('ViewSketch','CSMFoldedViews','Folded Views',(0.,0.,0.)),
     ('HiddenViewSketch','CSMHiddenViews','Hidden Lines',(0.85,.65,0.)),
@@ -75,13 +76,16 @@ def follow_body_tip(source,face_name,index):
         pass
     return source,face_name
 
-def validate_options(source,index,apply_relief,diameter,height,return_frame=False,automatic=False):
+def validate_options(source,index,apply_relief,diameter,height,return_frame=False,automatic=False,slits=None):
     if not math.isfinite(height) or height<=0:
         raise ValueError("Bend label height must be positive.")
     if not automatic and (not math.isfinite(diameter) or diameter<=0):
         raise ValueError("Relief diameter must be positive.")
+    if slits is None:
+        from .bend_slit import related_slits
+        slits=related_slits(source)
     return calculate(source.Shape,index,diameter,return_frame=return_frame,
-                     apply_relief=apply_relief,automatic=automatic,source=source)
+                     apply_relief=apply_relief,automatic=automatic,source=source,slits=slits)
 
 def ensure_relief_options(obj,automatic=False):
     _property(obj,'App::PropertyBool','AutoReliefDiameter',bool(automatic),'Options',
@@ -123,16 +127,34 @@ def _create_output(obj,spec):
     return sketch
 
 
-def ensure_view_options(obj,enabled=False,spacing=20.):
+def selected_views(obj):
+    return [name for name in VIEW_DIRECTIONS if bool(getattr(obj,"Show"+name+"View",True))]
+
+
+def ensure_direction_options(obj,directions=None):
+    for name in VIEW_DIRECTIONS:
+        prop="Show"+name+"View"
+        if prop not in obj.PropertiesList or directions is not None:
+            _property(obj,"App::PropertyBool",prop,directions is None or name in directions,"Options","Generate "+name.lower()+" folded view")
+
+
+def ensure_view_options(obj,enabled=False,spacing=20.,directions=None):
     """Create stable output slots outside execute, including on editing an
     older saved feature. Never create document objects during recompute."""
     if not math.isfinite(spacing) or spacing<=0:
         raise ValueError("View spacing must be positive.")
     _property(obj,'App::PropertyBool','GenerateFoldedViews',bool(enabled),'Options','Generate four orthographic views of the folded source')
     _property(obj,'App::PropertyLength','ViewSpacing',spacing,'Options','Gap from flat pattern to folded views')
+    ensure_direction_options(obj,directions)
     for spec in VIEW_SPECS:
         if getattr(obj,spec[0],None) is None:
             _create_output(obj,spec)
+
+
+def sync_slits(obj,source):
+    from .bend_slit import related_slits
+    _property(obj,"App::PropertyLinkList","BendSlits",related_slits(source),"Source",
+              "Manufacturing slit annotations for this sheet",2)
 
 
 class NominalUnfoldFeature:
@@ -147,14 +169,14 @@ class NominalUnfoldFeature:
         try:
             source,index=resolve_reference(obj)
             height=float(obj.LabelHeight.Value)
-            enabled=bool(getattr(obj,'GenerateFoldedViews',False))
-            result=validate_options(source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height,return_frame=enabled,automatic=bool(getattr(obj,"AutoReliefDiameter",False)))
+            enabled=bool(getattr(obj,'GenerateFoldedViews',False) and selected_views(obj))
+            result=validate_options(source,index,bool(obj.ApplyRelief),float(obj.ReliefDiameter.Value),height,return_frame=enabled,automatic=bool(getattr(obj,"AutoReliefDiameter",False)),slits=getattr(obj,"BendSlits",None))
             flat,bends,thickness,n=result[:4]
             cut,up,down,labels,up_angles,down_angles=projection_geometry(flat,bends,height)
             visible,hidden=[],[]
             if enabled:
                 from .folded_views import folded_view_geometry
-                visible,hidden=folded_view_geometry(source.Shape,flat,result[4],float(obj.ViewSpacing.Value),thickness)
+                visible,hidden=folded_view_geometry(source.Shape,flat,result[4],float(obj.ViewSpacing.Value),thickness,selected_views(obj))
             for (name,*_),geometries in zip(SKETCH_SPECS,(cut,up,down,labels)):
                 sketch=getattr(obj,name,None)
                 if sketch is None:
@@ -200,6 +222,9 @@ class NominalUnfoldFeature:
     def onDocumentRestored(self,obj):
         # Existing projects keep the previously saved manual diameter.
         ensure_relief_options(obj,bool(getattr(obj,"AutoReliefDiameter",False)))
+        ensure_direction_options(obj)
+        if "BendSlits" not in obj.PropertiesList and obj.ReferenceFace:
+            sync_slits(obj,obj.ReferenceFace[0])
         # Upgrade generated sketches of existing v0.2.x features.
         def apply_defaults():
             try:
@@ -230,7 +255,7 @@ class NominalUnfoldFeature:
         pass
 
 
-def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.,generate_views=False,view_spacing=20.,automatic=True):
+def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_height=2.,generate_views=False,view_spacing=20.,automatic=True,directions=None):
     obj=doc.addObject('App::FeaturePython','CSMNominalUnfold')
     obj.Label=source.Label+' - Nominal Unfold'
     _property(obj,'App::PropertyBool','CSMFlatPattern',True,'CAMPSMITH','Recognize nominal unfold',2)
@@ -247,7 +272,8 @@ def create_feature(doc,source,face_name,apply_relief=False,diameter=2.,label_hei
     # Permanent output identities allow option toggling without changing links.
     for spec in SKETCH_SPECS:
         _create_output(obj,spec)
-    ensure_view_options(obj,generate_views,view_spacing)
+    ensure_view_options(obj,generate_views,view_spacing,directions)
+    sync_slits(obj,source)
     NominalUnfoldFeature(obj)
     if App.GuiUp:
         from .feature_view import NominalUnfoldViewProvider

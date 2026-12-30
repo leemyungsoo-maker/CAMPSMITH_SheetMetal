@@ -48,7 +48,7 @@ def _edge_geometry(e):
     raise ValueError("Unrepresentable cut geometry: "+e.Curve.TypeId)
 
 def calculate(shape,face_number,relief_diameter=None,return_frame=False,
-              apply_relief=None,automatic=False,source=None):
+              apply_relief=None,automatic=False,source=None,slits=()):
     """Automatic D=t or manual D. Square corner clearance is independent of arcs."""
     result=flatten(shape,face_number,return_frame=return_frame)
     flat,bends,thickness=result[:3]
@@ -58,7 +58,16 @@ def calculate(shape,face_number,relief_diameter=None,return_frame=False,
     if source is not None and apply_relief:
         from .flange import mark_native_relief_bends
         mark_native_relief_bends(source,bends,thickness)
+    from .slit_geometry import interior_segments,combine_lines,split_bends
+    cut_candidates=[e for bend in bends for e in getattr(bend,"collapsed_cuts",[])]
+    if slits:
+        from .bend_slit import projected_slits
+        cut_candidates.extend(projected_slits(source,bends,slits))
     flat,bends,n=add_reliefs(flat,bends,diameter,thickness,apply_relief=apply_relief)
+    cuts=combine_lines([e for line in cut_candidates for e in interior_segments(flat,line)])
+    if cuts:
+        bends=split_bends(bends,cuts)
+        flat=Part.Compound([flat]+cuts)
     return (flat,bends,thickness,n,result[3]) if return_frame else (flat,bends,thickness,n)
 
 
@@ -93,7 +102,7 @@ def _property(obj,kind,name,value,description):
 
 def projection_geometry(flat,bends,label_height):
     """Generate geometry for all four 2D sketches and angle metadata."""
-    cut_geometry=[_edge_geometry(e) for face in flat.Faces for e in face.Edges]
+    cut_geometry=[_edge_geometry(e) for e in flat.Edges]
     positive=[];negative=[];up_angles=[];down_angles=[];labels=[]
     for b in bends:
         a=b.line.valueAt(b.line.FirstParameter);z=b.line.valueAt(b.line.LastParameter)
@@ -144,7 +153,7 @@ def _bend_records(sketch,angles):
         records.append((a,b,float(angle)))
     return records
 
-def export_group(group,path):
+def export_group(group,path,annotations=()):
     group.Document.recompute()
     if 'UpdateStatus' in group.PropertiesList:
         if group.UpdateStatus!='Up to date' or 'Invalid' in group.State or 'Touched' in group.State:
@@ -166,10 +175,10 @@ def export_group(group,path):
         if abs(edge.BoundBox.ZMin)>1e-5 or abs(edge.BoundBox.ZMax)>1e-5:
             raise ValueError("Cut sketch must remain in the XY plane.")
     view_edges=[];hidden_edges=[]
-    if getattr(group,'GenerateFoldedViews',False):
+    if getattr(group,'GenerateFoldedViews',False) and any(getattr(group,'Show'+name+'View',True) for name in ('Top','Bottom','Left','Right')):
         if not getattr(group,'ViewSketch',None) or not getattr(group,'HiddenViewSketch',None):
             raise ValueError("Folded view sketches are missing.")
         view_edges=list(group.ViewSketch.Shape.Edges)
         hidden_edges=list(group.HiddenViewSketch.Shape.Edges)
         if not view_edges:raise ValueError("Folded view sketch is empty.")
-    write_dxf(path,cut_edges,bends,height,view_edges,hidden_edges)
+    write_dxf(path,cut_edges,bends,height,view_edges,hidden_edges,annotations)

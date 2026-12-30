@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.11
+CAMPSMITH Sheet Metal — v0.5.12
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -256,6 +256,23 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.12 변경 사항]
+- Flange의 Gap A/B, Extend A/B에 음수 입력 제한. 기존 음수 모델은 유지합니다.
+  Gap과 Extend를 동시에 주어 겹치는 구간의 절단선이 없어지던 전개 오류 수정.
+- Bend Slit: 절곡 모서리를 먼저 선택하고 Ctrl로 인접 판의 구멍 모서리를 선택합니다.
+  구멍 전체를 절곡선 방향에 투영해 자동 길이를 계산합니다. 절곡 모서리만 선택해
+  Start/Length 수동 지정 및 Extend A/B 추가도 가능합니다. 3D 형상은 변경하지
+  않고 빨간 선으로 표시하며 피처를 더블 클릭해 편집합니다. Nominal Unfold에서
+  해당 절곡선 구간을 단일 Cut 선으로 바꿉니다. 겹치는 Slit은 합치며 절곡 구간을
+  완전히 절단하는 지정은 제한합니다.
+- Nominal Unfold: Top/Bottom/Left/Right 개별 선택, 기본 모두 켜짐.
+  기존 Folded Views/Hidden Lines 스케치 및 DXF 레이어 구조 그대로 유지.
+- DXF: Nominal Unfold와 Draft Text/Dimension 객체를 Ctrl로 함께 선택하여 출력.
+  Dimension 레이어(ACI 1 RED), 치수선/치수보조선/화살표 빨강,
+  치수 숫자 및 문자 ACI 2 YELLOW. 편집 가능한 DIMENSION 및 TEXT 객체.
+  XY 평면의 일반 선형/반지름/지름/각도 치수 지원. 기존 txt.shx/ASCII 유지
+  (한글 등 미지원 문자는 오류 안내). 특수 치수 스타일 및 mm 이외 단위는 미지원.
 
 [v0.5.11 변경 사항]
 - R0 Thickness Outside를 동일 형상의 Material Outside 경로로 계산하여 오류 수정.

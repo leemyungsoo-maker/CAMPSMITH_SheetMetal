@@ -11,6 +11,22 @@ tools=sm.SheetMetalTools
 class FlangeTaskPanel(sm.SMBendWallTaskPanel):
     def __init__(self,obj,checkRefFace=False):
         super().__init__(obj,checkRefFace)
+        # The native input allows signed distances. Do not clamp existing
+        # negative values when opening old features: allow their current
+        # value until the user changes it to zero or positive.
+        for prop in ("gap1","gap2","extend1","extend2"):
+            spin=getattr(self.form,prop)
+            def set_minimum(widget,minimum):
+                old=widget.property("minimum")
+                value=App.Units.Quantity(str(minimum)+" mm") if hasattr(old,"Value") else float(minimum)
+                if not widget.setProperty("minimum",value):
+                    App.Console.PrintWarning("CAMPSMITH: Could not set native offset input minimum.\n")
+            def restrict(value,widget=spin):
+                number=float(getattr(value,"Value",value))
+                if number>=0:set_minimum(widget,0.)
+            current=float(getattr(obj,prop).Value)
+            set_minimum(spin,min(0.,current))
+            spin.valueChanged.connect(restrict)
         parent=self.form.reliefWidth.parentWidget()
         while parent is not None and not isinstance(parent,QtWidgets.QGroupBox):
             parent=parent.parentWidget()

@@ -92,6 +92,15 @@ class Writer:
         count=next(i+1 for i in range(start+4,end,2) if t[i].strip()=="70")
         return end,handle,count
 
+    def text_style_handle(self,name):
+        t=self.template
+        for i in range(0,len(t),2):
+            if t[i].strip()=="0" and t[i+1]=="STYLE":
+                end=next(j for j in range(i+2,len(t),2) if t[j].strip()=="0")
+                entry={t[j].strip():t[j+1] for j in range(i+2,end,2)}
+                if entry.get("2","").upper()==name.upper():return entry["5"]
+        raise ValueError("Missing DXF text style: "+name)
+
     def dimstyle(self,settings):
         t=self.template
         i=next(i for i in range(0,len(t),2) if t[i].strip()=="2" and t[i+1]=="CSM_DIM")
@@ -122,10 +131,10 @@ class Writer:
         self.pairs,self.owner=saved
         return name
 
-    def free_text(self,text,p,height,rotation=0.,align=0,color=2):
+    def free_text(self,text,p,height,rotation=0.,align=0,color=2,style="STANDARD"):
         self.entity("TEXT","Dimension",color=color)
         self.put(100,"AcDbText",10,float(p.x),20,float(p.y),30,0.,40,float(height),1,text,
-                 50,float(rotation),41,1.,7,"STANDARD",72,align,11,float(p.x),21,float(p.y),31,0.,
+                 50,float(rotation),41,1.,7,style,72,align,11,float(p.x),21,float(p.y),31,0.,
                  100,"AcDbText",73,0)
 
     def finish(self,path):

@@ -144,3 +144,39 @@ assert any(abs(r-3)<TOL for r in radii(u)),radii(u)
 assert u.ViewSketch.GeometryCount and u.HiddenViewSketch.GeometryCount
 App.closeDocument(doc.Name)
 print("Multi-Body Pocket regression tests passed.")
+
+# Interactive preview: invalid one-side settings are recoverable and the same
+# native features are reused. Cancel restores every original object and Tip.
+from campsmith_sheetmetal.multi_pocket import MultiPocketSession
+for undo in (0,1):
+    doc=App.newDocument("PreviewOptions")
+    doc.UndoMode=undo
+    doc.openTransaction("Setup")
+    sk=doc.addObject("Sketcher::SketchObject","Master")
+    sk.Placement.Base=V(0,0,5)
+    sk.addGeometry(Part.Circle(V(20,20,0),V(0,0,1),2),False)
+    low,t1=plate(doc,"Low",V(0,0,3))
+    high,t2=plate(doc,"High",V(0,0,5))
+    doc.recompute();doc.commitTransaction()
+    before={o.Name for o in doc.Objects}
+    session=MultiPocketSession(sk,[low,high])
+    ids=[p.Name for p in session.pockets]
+    try:session.update(direction="One side")
+    except ValueError:pass
+    else:raise AssertionError("One-sided cut unexpectedly reached both plates")
+    assert not session.valid
+    session.update(direction="Symmetric")
+    for p in session.pockets:ok(p,10000,math.pi*4*2)
+    session.update(direction="Two sides",mode="Length",length=1.,length2=1.5)
+    for p in session.pockets:assert 0<10000-p.Shape.Volume<math.pi*4*2
+    assert sorted(round(10000-p.Shape.Volume,5) for p in session.pockets)==sorted([round(math.pi*4,5),round(math.pi*4*1.5,5)])
+    assert [p.Name for p in session.pockets]==ids
+    session.cancel()
+    assert {o.Name for o in doc.Objects}==before and low.Tip==t1 and high.Tip==t2
+    p,=create_multi_pocket(sk,[low],direction="One side",mode="Length",length=1.)
+    ok(p,10000,math.pi*4)
+    q,=create_multi_pocket(sk,[high],direction="One side",mode="Length",length=1.5,reversed=True)
+    ok(q,10000,math.pi*4*1.5)
+    assert not p.Refine and not q.Refine
+    App.closeDocument(doc.Name)
+print("Multi-Body Pocket preview/option regression tests passed.")

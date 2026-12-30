@@ -41,7 +41,11 @@ def interior_segments(flat,edge):
         x,y=points(e)
         mid=(x+y)*.5
         sample=min(.001,e.Length*.05)
-        if all(flat.isInside(mid+n*(sample*side),1e-8,False) for side in (-1,1)):
+        # OCC relief booleans can return a Compound containing planar
+        # faces. Compound.isInside() does not classify 2D material reliably.
+        # Test against the actual remaining material faces on both sides.
+        if all(any(face.isInside(mid+n*(sample*side),1e-8,False) for face in flat.Faces)
+               for side in (-1,1)):
             yield Part.makeLine(x,y)
 
 def combine_lines(edges):

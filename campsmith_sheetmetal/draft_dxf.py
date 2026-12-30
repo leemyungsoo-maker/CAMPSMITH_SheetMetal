@@ -7,11 +7,14 @@ def kind(obj):return getattr(getattr(obj,"Proxy",None),"Type","")
 def is_annotation(obj):return kind(obj) in ("Text","LinearDimension","AngularDimension","Dimension")
 def number(v):return float(getattr(v,"Value",v))
 def value(v,name,default):return number(getattr(v,name,default))
-def ascii_text(s):
+def encode_text(s):
+    """R2000 uses ASCII plus DXF Unicode escape sequences for BMP characters."""
     s=str(s).replace("°","%%d").replace("⌀","%%c").replace("Ø","%%c").replace("±","%%p")
-    if "\n" in s or "\r" in s or not s.isascii():
-        raise ValueError("Draft text must use the supported ASCII DXF font (txt.shx).")
-    return s
+    if any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF or ord(c)>0xFFFF for c in s):
+        raise ValueError("Draft text contains an unsupported control or non-BMP character.")
+    style="STANDARD" if s.isascii() else "CSM_KOREAN"
+    encoded="".join(c if ord(c)<128 else "\\U+%04X"%ord(c) for c in s)
+    return encoded,style
 
 def plane(*pts):
     if any(abs(p.z)>1e-5 for p in pts):raise ValueError("Draft annotations must lie on the XY plane.")
@@ -44,7 +47,8 @@ def dimension(w,obj):
     if not math.isfinite(h) or h<=0:raise ValueError("Draft dimension font height must be positive.")
     if abs(obj.Normal.normalize().dot(Vector(0,0,1))-1)>1e-6:raise ValueError("Draft dimensions must face +Z.")
     if getattr(v,"UnitOverride","") not in ("","mm"):raise ValueError("Only millimetre Draft dimensions are supported.")
-    override=ascii_text(getattr(v,"Override","") or "<>").replace("$dim","<>")
+    override,font_style=encode_text(getattr(v,"Override","") or "<>")
+    override=override.replace("$dim","<>")
     show=bool(getattr(v,"ShowUnit",False))
     textpos=getattr(v,"TextPosition",Vector())
     custom=textpos.Length>1e-8
@@ -107,9 +111,9 @@ def dimension(w,obj):
     display=override.replace("<>",num)
     def cached():
         draw()
-        w.free_text(display,t,h,rot if -90<=rot<=90 else rot+180,1)
+        w.free_text(display,t,h,rot if -90<=rot<=90 else rot+180,1,style=font_style)
     block=w.block(cached)
-    style=w.dimstyle({"140":h,"41":ar,"44":overshoot,"147":gap,"271":decimals,"179":decimals,"3":"<> mm" if show and typcode!=5 else ""})
+    style=w.dimstyle({"340":w.text_style_handle(font_style),"140":h,"41":ar,"44":overshoot,"147":gap,"271":decimals,"179":decimals,"3":"<> mm" if show and typcode!=5 else ""})
     w.entity("DIMENSION",LAYER,color=1)
     w.put(100,"AcDbDimension",2,block,3,style,*coord(10,p),*coord(11,t),70,32+typcode+(128 if custom else 0),71,5,1,override,*extra)
 
@@ -123,7 +127,9 @@ def write_annotations(w,objects):
             h=value(v,"FontSize",2.5)*value(v,"ScaleMultiplier",1.)
             if h<=0:raise ValueError("Draft text font height must be positive.")
             align={"Left":0,"Center":1,"Right":2}.get(str(getattr(v,"Justification","Left")),0)
-            for i,line in enumerate(obj.Text):
-                w.free_text(ascii_text(line),p-n*i*h*value(v,"LineSpacing",1.5),h,angle(u),align)
+            lines=[encode_text(line) for line in obj.Text]
+            font_style="CSM_KOREAN" if any(font=="CSM_KOREAN" for _,font in lines) else "STANDARD"
+            for i,(line,_) in enumerate(lines):
+                w.free_text(line,p-n*i*h*value(v,"LineSpacing",1.5),h,angle(u),align,style=font_style)
         elif typ in ("LinearDimension","AngularDimension","Dimension"):dimension(w,obj)
         else:raise ValueError("Unsupported Draft annotation: "+str(typ))

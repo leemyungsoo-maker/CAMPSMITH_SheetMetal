@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.12
+CAMPSMITH Sheet Metal — v0.5.13
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -135,19 +135,21 @@ Nominal Unfold에서 지원되지 않을 수 있습니다. 180도 절곡으로 �
 2. 트리에서 기준 스케치 하나와 가공할 Body들을 Ctrl 키로 함께 선택합니다.
    대상 솔리드의 면을 선택해도 됩니다. 기준 Body 자체는 가공 대상으로
    선택하지 않습니다. 선택 순서는 상관없습니다.
-3. Multi-Body Pocket을 실행합니다. 선택된 각 Body에 기준 스케치를 참조하는
-   ShapeBinder(TraceSupport 활성화)와 기본 Part Design Pocket이 생성됩니다.
-   기본값은 Through all, Symmetric(스케치 평면 양방향 모두 관통)입니다.
-   다른 Body는 변경하지 않으며 각 대상은 독립 솔리드로 유지됩니다.
-   기존 Tip의 전체 색상, 투명도, 선 색상 및 지원되는 표시 설정도 유지합니다.
-   Refine은 OFF로 생성해 덮는 플랜지의 접촉 경계를 보존합니다. 기존
-   Pocket은 필요 시 각각 Refine을 False로 변경해 재계산하고 이후
-   피처의 면 참조 및 전개도를 확인하세요.
+3. Multi-Body Pocket을 실행하면 설정창과 실시간 미리보기가 표시됩니다.
+   Start: Profile plane / Offset, Direction: One side / Two sides / Symmetric,
+   Type: Dimension / Through all 중 선택하고 필요한 깊이, 오프셋 및 Reversed를
+   지정합니다. 기본값은 Profile plane, One side, Through all입니다.
+   스케치 양쪽 관통은 Symmetric을 선택합니다. Offset 및 서로 다른 양쪽 Type은
+   해당 기본 Pocket 속성을 제공하는 FreeCAD 버전에서 지원합니다.
+   OK로 확정하거나 Cancel로 원래 상태를 복원합니다.
+   각 Body에는 연결된 ShapeBinder(TraceSupport)와 native Pocket이 생성되며,
+   기존 Tip의 전체 색상/표시 설정과 Refine OFF를 유지합니다.
+   기존 Pocket 피처는 자동 변경하지 않습니다.
 4. 이후 원본 기준 스케치의 구멍 위치나 크기, 개수를 수정하면 각 Pocket이
    연동 갱신됩니다. 해당 Body의 Nominal Unfold도 연동됩니다.
    형상 구조가 바뀌어 기준면 식별이 달라졌다면 기준면을 다시 지정하세요.
 5. 대상 Body의 현재 Tip은 유효한 단일 솔리드여야 하고 가공 프로파일과
-   교차해야 합니다. 생성 중 하나라도 실패하면 전체 작업을 취소합니다.
+   교차해야 합니다. 미리보기 오류가 발생하면 옵션을 고치거나 취소할 수 있습니다.
    실행 취소/다시 실행은 한 번의 작업으로 처리됩니다.
    기준 스케치가 대상 Body에 의존해 순환 참조가 생기지 않도록 주의하세요.
    이후 편집으로 Pocket 오류가 발생하면 전개 및 DXF 출력 전 확인하세요.
@@ -256,6 +258,15 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.13 변경 사항]
+- Multi-Body Pocket: Start, Direction, Type 설정창 및 실제 Pocket 형상 미리보기.
+  독립 Body, 연결 스케치, 기존 색상, Refine OFF, 일괄 실행 취소 유지.
+- Bend Slit: 릴리프 적용 시 Cut 선이 누락되는 문제 수정.
+- DXF: Draft 한글 문자와 치수 문자의 한글 지정 지원. CSM_KOREAN 스타일
+  (malgun.ttf)과 유니코드 이스케이프, 편집 가능한 TEXT/DIMENSION 유지.
+  기존 txt.shx, 빨간 치수선 및 노란 문자 색상은 그대로 유지하며,
+  CAD에서 해당 한글 폰트 또는 대체 폰트를 사용할 수 있어야 합니다.
 
 [v0.5.12 변경 사항]
 - Flange의 Gap A/B, Extend A/B에 음수 입력 제한. 기존 음수 모델은 유지합니다.

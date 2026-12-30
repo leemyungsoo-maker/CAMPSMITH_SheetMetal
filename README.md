@@ -4,7 +4,7 @@ A FreeCAD sheet metal workbench for practical fabrication, developed by **CAMPSM
 
 [한국어 사용 설명서](README_KO.txt) · [Report an issue](https://github.com/leemyungsoo-maker/CAMPSMITH_SheetMetal/issues)
 
-**Version 0.5.12**
+**Version 0.5.13**
 
 CAMPSMITH Sheet Metal is an independent workbench for sharp zero-radius folding and generating nominal 2D flat patterns from folded sheet-metal models. It does not replace or modify the standard FreeCAD SheetMetal workbench.
 
@@ -91,9 +91,9 @@ The radius is fixed at zero; no radius or K-factor input is needed. Position is 
 
 1. Use **Create Body** to make a separate master Body (for example, Rivet Holes). Use **Create Sketch** to draw closed profiles, e.g. circles, slots or rectangles, at the actual position of the holes.
 2. Close sketch editing. Ctrl-select the master sketch in the tree and the target Bodies (or their solid faces) in any order. Do not select the master Body as a target.
-3. Click **Multi-Body Pocket**. Each selected Body receives a native ShapeBinder linked to the master sketch and a native Part Design Pocket. The default is **Through all, Symmetric**, so selected Bodies on either side of the sketch plane are cut. Only selected Bodies are affected. New Pocket features retain the previous Tip’s overall color, transparency, edge colors and applicable display settings. **Refine is off** so coplanar flange contact seams are preserved. For existing Pocket features created with Refine on, switch Refine to false in each affected feature and recompute; check downstream face references if topology changes.
+3. Click **Multi-Body Pocket**. The task panel previews the native linked cuts on all selected Bodies. Choose Start (Profile plane or Offset), Direction (One side, Two sides, Symmetric), and Type (Dimension or Through all). Set the length(s), offset and Reversed as applicable. The default is Profile plane, One side, Through all; select Symmetric to cut both sides of the sketch as in previous versions. On FreeCAD versions without native Pocket start offsets, Offset is unavailable. Confirm with OK, or Cancel to restore the original model. Each target receives a native ShapeBinder and Part Design Pocket, retains the previous Tip's overall appearance, and uses **Refine off** to preserve flange contact seams. Existing Pocket features are unchanged.
 4. Edit the original master sketch to change the location, size or number of holes, and recompute. Each linked Pocket updates independently. Existing Nominal Unfold features referencing the affected Bodies also update; if a change alters the reference face topology, reselect that face as necessary.
-5. Each target must have a valid single-solid Tip and intersect the cutting profile. A failed cut during creation cancels the whole batch. Bodies remain separate. Undo/redo groups creation into one operation.
+5. Each target must have a valid single-solid Tip and intersect the cutting profile. Invalid previews are reported in the task panel; correct the options or cancel the whole batch. Bodies remain separate. Undo/redo groups creation into one operation.
 
 Use a master sketch independent of the target Bodies, to avoid circular dependencies. The ShapeBinder's TraceSupport property preserves relative Body/Part placements. If a later edit makes a pocket invalid, inspect the native feature's status before exporting its flat pattern.
 
@@ -115,6 +115,8 @@ Use a master sketch independent of the target Bodies, to avoid circular dependen
 | Bend | 3 (green) | CONTINUOUS — positive angle |
 | Bend | 3 (green) | HIDDEN2 — negative angle |
 | Bend | 3 (green) | TEXT — editable bend-angle labels |
+| Dimension | 1 (red) | DIMENSION geometry |
+| Dimension | 2 (yellow, per-entity override) | Dimension text and Draft TEXT |
 
 > **Cutting-only export:** folded views deliberately use the same Cut layer as the flat profile. Disable Generate folded views before exporting for a laser/CAM machine.
 
@@ -133,6 +135,12 @@ The FreeCAD display colour of the Cut sketch is black; the exported DXF retains 
 - Non-circular curves may be discretized, with a nominal approximation tolerance of 0.02 mm in the development and folded-view engines. Folded views use the built-in Part/TechDraw exact HLR APIs; complex geometry may take additional calculation time. Disable folded views if not needed.
 - The reference face may need reselection after major topology changes. Invalid or incomplete development is not exported.
 - Generated sketches are output, not source geometry. Direct edits to them may be overwritten on recompute. Refold is not supported.
+
+## Changes in v0.5.13
+
+- Multi-Body Pocket opens a live native Pocket preview with shared Start, Direction and Type options, retaining linked profiles, independent Bodies, Refine off and previous appearance. The whole batch is committed or canceled as one operation. Start Offset and independent side types use the newer native Pocket API.
+- Fix missing Bend Slit CUT segments when automatic relief is enabled, including flat patterns represented by multiple/compounded faces.
+- Export Draft Hangul text and dimension text overrides as editable Unicode-escaped DXF entities using the CSM_KOREAN style (malgun.ttf). Existing ASCII annotations and bend labels keep txt.shx; dimension lines remain red, text yellow. A target CAD needs the Korean font or a suitable font substitution; verify rendering there.
 
 ## Changes in v0.5.12
 

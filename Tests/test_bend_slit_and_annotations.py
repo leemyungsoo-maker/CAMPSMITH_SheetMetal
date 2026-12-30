@@ -40,6 +40,14 @@ assert pattern.UpdateStatus=="Up to date"
 assert len(pattern.BendSlits)==1 and pattern.BendSlits[0]==slit
 assert abs(sum(g.length() for g in pattern.BendUpSketch.Geometry+pattern.BendDownSketch.Geometry)-72)<1e-5
 assert part.Shape.Volume==before
+# A relief boolean returns a compound of planar faces, which must still
+# classify both sides of the laser slit as material.
+for i,face in enumerate(part.Shape.Faces,1):
+    if face.Area>7000 and face.Surface.TypeId=="Part::GeomPlane":
+        flat,bs,_,_=calculate(part.Shape,i,2,apply_relief=True,source=part,slits=[slit])
+        cuts=[e.Length for e in flat.Edges if not any(e.isSame(x) for f in flat.Faces for x in f.Edges)]
+        assert abs(sum(cuts)-8)<1e-5,(i,cuts)
+        assert abs(sum(b.line.Length for b in bs)-70)<1e-5
 assert pattern.ShowTopView and not pattern.ShowRightView
 slit.ExtendB=2;doc.recompute()
 assert pattern.UpdateStatus=="Up to date" and abs(sum(g.length() for g in pattern.BendUpSketch.Geometry+pattern.BendDownSketch.Geometry)-70)<1e-5
@@ -51,6 +59,15 @@ dim=NS(Proxy=NS(Type="LinearDimension"),ViewObject=view,Normal=V(0,0,1),Start=V(
 ang=NS(Proxy=NS(Type="AngularDimension"),ViewObject=view,Normal=V(0,0,1),Center=V(0,0,0),Dimline=V(10,10,0),FirstAngle=0,LastAngle=90)
 txt=NS(Proxy=NS(Type="Text"),ViewObject=NS(FontSize=3,ScaleMultiplier=1.,Justification="Left",LineSpacing=1.5),Placement=App.Placement(V(0,50,0),App.Rotation()),Text=["SUS304","2T"])
 write_dxf("/tmp/csm_annotation_regression.dxf",[],[],2.,annotations=[dim,ang,txt])
+# Preserve editable Korean text and dimension overrides in the ASCII DXF
+# stream using standard Unicode escape sequences and a separate TTF style.
+txt.Text=["품명: 난로","재질: SUS304","두께: 2T"]
+view.Override="전체 길이: $dim"
+write_dxf("/tmp/csm_korean_annotation_regression.dxf",[],[],2.,annotations=[dim,txt])
+with open("/tmp/csm_korean_annotation_regression.dxf","r",encoding="ascii") as fp:
+    raw=fp.read()
+assert r"\U+D488\U+BA85" in raw and r"\U+C804\U+CCB4" in raw and "CSM_KOREAN" in raw
+
 doc.saveAs("/tmp/csm_slit_regression.FCStd");App.closeDocument(doc.Name)
 doc=App.openDocument("/tmp/csm_slit_regression.FCStd");doc.recompute()
 assert doc.getObject("CSMNominalUnfold").UpdateStatus=="Up to date"

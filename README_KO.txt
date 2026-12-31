@@ -1,4 +1,4 @@
-CAMPSMITH Sheet Metal — v0.5.13
+CAMPSMITH Sheet Metal — v0.5.14
 FreeCAD용 독립 판금 전개 및 DXF 출력 워크벤치
 ================================================================
 
@@ -258,6 +258,12 @@ folded views를 해제하고 전개도만 내보내세요.
 Examples 폴더의 Sample_TangentRelief.dxf는 3개 플랜지를 펼친
 2D 테스트 도형(직선 끝점 릴리프 2개 및 코너 릴리프 2개)입니다.
 절곡선 부호는 두 선종류를 함께 확인하기 위한 테스트 값입니다.
+
+[v0.5.14 변경 사항]
+- Material Inside로 부분 절곡한 판에서 인접 엣지에 연속 Flange 적용 시
+  다른 절곡 구간 길이를 참조해 Gap 오류가 발생하던 문제 수정.
+  선택한 엣지에 대응하는 내부 절곡 구간을 찾아 실제 Gap/Extend를 유지합니다.
+  R0/R1, Relief Cuts, A/B 방향 정렬, 양쪽 기준면의 전개 검증.
 
 [v0.5.13 변경 사항]
 - Multi-Body Pocket: Start, Direction, Type 설정창 및 실제 Pocket 형상 미리보기.

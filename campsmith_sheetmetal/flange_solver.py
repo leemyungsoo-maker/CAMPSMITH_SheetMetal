@@ -128,13 +128,74 @@ class _NativeAdapter:
         return getattr(self._original,name)
 
 
+def _inside_slice_edge(item,offset):
+    """Find the actual offset segment of the selected edge, not slice[0].
+
+    A partial Material Inside flange splits the parent skin's slice into
+    several disconnected (or touching) straight edges. The native first
+    segment may be on a different part of the same sheet. Match collinearity
+    and positive axial overlap in sheet coordinates instead.
+    """
+    face,_,_,raw,_,_,_,normal,_,_=item
+    start=raw.valueAt(raw.FirstParameter)
+    distance=start.dot(normal)
+    wires=face.slice(normal,distance+offset)
+    # Preserve the native approach for nonplanar skins (e.g. cylindrical
+    # tangent faces). In the planar case the translated reference is exact.
+    if face.Surface.TypeId!="Part::GeomPlane" or raw.Curve.TypeId!="Part::GeomLine":
+        if not wires or not wires[0].Edges:
+            raise ValueError("Inside offset does not intersect the selected sheet face.")
+        return wires[0].Edges[0]
+    axis=_direction(raw)
+    origin=start+normal*offset
+    tol=1e-5
+    matches=[]
+    for wire in wires:
+        for edge in wire.Edges:
+            if edge.Curve.TypeId!="Part::GeomLine" or edge.Length<=TOL:continue
+            if abs(_direction(edge).dot(axis))<1-TOL:continue
+            a=edge.valueAt(edge.FirstParameter)-origin
+            b=edge.valueAt(edge.LastParameter)-origin
+            if max((a-axis*a.dot(axis)).Length,(b-axis*b.dot(axis)).Length)>tol:continue
+            lo,hi=sorted((a.dot(axis),b.dot(axis)))
+            overlap=min(hi,raw.Length)-max(lo,0.)
+            if overlap>tol:matches.append((edge,lo,hi))
+    if not matches:
+        raise ValueError("Inside offset does not intersect the selected flange edge span.")
+    if len(matches)>1:
+        # A real cutout or interruption across the bend cannot safely be
+        # treated as a continuous bend. Do not use an unrelated segment.
+        raise ValueError("Inside offset crosses multiple segments of the selected flange edge. Select an uninterrupted edge or adjust the offset.")
+    return matches[0][0]
+
+
+def _bend_details_with_inside_slice(sm,native,names,shape,radius,angle,flipped,offset,gap1,gap2):
+    if offset>=0:return native(names,shape,radius,angle,flipped,offset,gap1,gap2)
+    main,trimmed,untrimmed=[],[],[]
+    for name in names:
+        # Resolve the real selected edge and physical bend orientation using
+        # native preparation, before asking for an inward offset slice.
+        details,_,_=native([name],shape,radius,angle,flipped,0.,0.,0.)
+        if len(details)!=1:raise ValueError("Could not resolve the selected flange edge.")
+        item=details[0]
+        ref=_inside_slice_edge(item,offset)
+        if gap1!=gap2:ref=sm.CheckEdgeFlip(ref,item[3])
+        if ref.Length-gap1-gap2<=TOL:
+            raise ValueError("Gap A and Gap B exceed the selected flange edge length.")
+        main.append(item)
+        untrimmed.append(ref)
+        trimmed.append(sm.LineExtend(ref,-gap1,-gap2))
+    return main,sm.InsideEdge(trimmed),sm.InsideEdge(untrimmed)
+
+
 def flange_native(sm):
     """Isolate the additional edge recognition from installed SheetMetal."""
     tools=sm.SheetMetalTools
     local_tools=_NativeAdapter(tools,smGetFaceByEdge=lambda edge,shape:_partial_parallel_face(tools,edge,shape))
     local_edge=_isolated(sm.smEdge,SheetMetalTools=local_tools)
     local_details=_isolated(sm.getBendetail,smEdge=local_edge)
-    return _NativeAdapter(sm,SheetMetalTools=local_tools,getBendetail=local_details)
+    return _NativeAdapter(sm,SheetMetalTools=local_tools,
+                          getBendetail=lambda *args:_bend_details_with_inside_slice(sm,local_details,*args))
 
 
 def _add_end_reliefs(sm,result,main,edges,auto_gaps,parameters):
